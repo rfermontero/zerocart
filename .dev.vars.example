@@ -1,0 +1,19 @@
+# 32-byte master key, base64. Encrypts secrets stored in D1. Generate: openssl rand -base64 32
+ZC_SECRET_KEY=
+# Google OAuth client for admin sign-in
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Comma-separated emails allowed to sign in to the admin; added to the admins table on first login
+ADMIN_EMAILS=
+# Optional: Sign in with Apple
+# APPLE_CLIENT_ID=
+# APPLE_TEAM_ID=
+# APPLE_KEY_ID=
+# APPLE_PRIVATE_KEY=
+# Optional: Turnstile on the checkout form
+# TURNSTILE_SITE_KEY=
+# TURNSTILE_SECRET=
+# Optional: customer emails through Resend
+# RESEND_API_KEY=
+# Optional: Publish button (Workers Builds deploy hook)
+# DEPLOY_HOOK_URL=

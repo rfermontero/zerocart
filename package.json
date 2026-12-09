@@ -1,0 +1,71 @@
+{
+  "name": "zerocart",
+  "version": "0.1.0",
+  "description": "E-commerce framework for Cloudflare's free plan: Workers, D1, Static Assets and Stripe Checkout.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rfermontero/zerocart.git"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "build:admin": "node scripts/build-admin.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p admin/tsconfig.json",
+    "test": "vitest run",
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ZC_SECRET_KEY": {
+        "description": "32-byte master key, base64. Encrypts secrets stored in D1 (Stripe keys). Generate with `openssl rand -base64 32`."
+      },
+      "GOOGLE_CLIENT_ID": {
+        "description": "OAuth client ID for admin sign-in. Create it in Google Cloud Console → APIs & Services → Credentials."
+      },
+      "GOOGLE_CLIENT_SECRET": {
+        "description": "OAuth client secret for admin sign-in (same Google OAuth client as above)."
+      },
+      "ADMIN_EMAILS": {
+        "description": "Comma-separated emails allowed to sign in to the admin. They are added to the admins table on first login."
+      },
+      "APPLE_CLIENT_ID": {
+        "description": "Optional. Sign in with Apple Services ID."
+      },
+      "APPLE_TEAM_ID": {
+        "description": "Optional. Apple Developer team ID."
+      },
+      "APPLE_KEY_ID": {
+        "description": "Optional. Apple sign-in key ID."
+      },
+      "APPLE_PRIVATE_KEY": {
+        "description": "Optional. Apple sign-in private key (.p8 contents)."
+      },
+      "TURNSTILE_SITE_KEY": {
+        "description": "Optional. Cloudflare Turnstile site key for the storefront checkout form."
+      },
+      "TURNSTILE_SECRET": {
+        "description": "Optional. Cloudflare Turnstile secret key."
+      },
+      "RESEND_API_KEY": {
+        "description": "Optional. Resend API key for customer emails."
+      },
+      "DEPLOY_HOOK_URL": {
+        "description": "Optional. Workers Builds deploy hook URL used by Publish."
+      }
+    }
+  },
+  "dependencies": {
+    "hono": "^5.0.0",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.1",
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.172.1"
+  }
+}
