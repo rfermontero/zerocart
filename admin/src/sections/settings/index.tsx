@@ -17,7 +17,9 @@ export default function Section() {
 
   useEffect(() => {
     load();
-    api<{ email: string }>("/api/auth/me").then((r) => setMe(r.email));
+    api<{ email: string }>("/api/auth/me")
+      .then((r) => setMe(r.email))
+      .catch(() => setError(t("settings.admins.error")));
   }, []);
 
   const change = async (request: Promise<unknown>) => {
@@ -25,14 +27,16 @@ export default function Section() {
     try {
       await request;
       await load();
+      return true;
     } catch {
       setError(t("settings.admins.error"));
+      return false;
     }
   };
 
-  const add = (e: Event) => {
+  const add = async (e: Event) => {
     e.preventDefault();
-    change(api("/api/auth/admins", { method: "POST", body: JSON.stringify({ email }) })).then(() => setEmail(""));
+    if (await change(api("/api/auth/admins", { method: "POST", body: JSON.stringify({ email }) }))) setEmail("");
   };
 
   return (

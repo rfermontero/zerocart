@@ -27,8 +27,11 @@ function Login() {
 
 export function Header({ email }: { email: string }) {
   const logout = async () => {
-    await api("/api/auth/logout", { method: "POST" });
-    location.reload();
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } finally {
+      location.reload();
+    }
   };
   return (
     <header>
