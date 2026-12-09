@@ -35,7 +35,11 @@ export async function stripeRequest<T>(
     signal: AbortSignal.timeout(10_000),
   });
   const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-  if (!res.ok) throw new StripeError(data.error?.message ?? `Stripe returned ${res.status}`);
+  if (!res.ok) {
+    const message = data.error?.message ?? `Stripe returned ${res.status}`;
+    console.error("stripe request failed", method, path, res.status, message);
+    throw new StripeError(message);
+  }
   return data as T;
 }
 

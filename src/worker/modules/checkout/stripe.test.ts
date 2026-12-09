@@ -60,6 +60,11 @@ describe("POST /api/checkout with Stripe", () => {
     expect(await stock(1)).toBe(3);
   });
 
+  it("sends an Idempotency-Key per order so a retried request cannot open a second session", async () => {
+    await post(order());
+    expect(new Headers(calls[0].init.headers).get("idempotency-key")).toBe("checkout-1");
+  });
+
   it("builds the session from server-side prices, inline shipping and the order references", async () => {
     await post(order());
     expect(calls[0].url.pathname).toBe("/v1/checkout/sessions");

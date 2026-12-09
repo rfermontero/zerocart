@@ -60,5 +60,5 @@ export async function createStripeSession(
     cancel_url: `${p.origin}/checkout/cancel`,
     // Stripe rejects sessions expiring in under 30 minutes by the time it receives them, so this is 31 minutes.
     expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
-  });
+  }, `checkout-${p.orderId}`);
 }

@@ -103,6 +103,16 @@ describe("stripeRequest", () => {
     expect((err as Error).message).toBe("Invalid API Key provided");
   });
 
+  it("logs the failing call without the key", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue(Response.json({ error: { message: "No such price" } }, { status: 400 }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await stripeRequest("sk_test_secretvalue", "POST", "/checkout/sessions", { mode: "payment" }).catch(() => {});
+    expect(log).toHaveBeenCalledWith("stripe request failed", "POST", "/checkout/sessions", 400, "No such price");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("sk_test_secretvalue");
+    log.mockRestore();
+  });
+
   it("throws a StripeError with the status when the body is not JSON", async () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValue(new Response("<html>", { status: 502 }));
