@@ -6,8 +6,9 @@ import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
 import { getSetting, setSetting } from "../../lib/settings";
 
-// Settings whose values never leave the Worker through the export.
-const SECRET_SETTING = /secret|key|token|password|cipher|encrypt|webhook/i;
+// Only these settings leave the Worker through the export. Anything else (payments, shipping, email,
+// build state, future keys) stays private until it is added here on purpose.
+const EXPORTED_SETTINGS = ["store", "hours", "age", "routes", "menus", "theme.settings", "theme.home_sections"];
 const BODY_LIMIT = bodyLimit({ maxSize: 256 * 1024 });
 
 const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
@@ -62,7 +63,7 @@ build.get("/export", buildToken, async (c) => {
   const payload = {
     settings: Object.fromEntries(
       rows<{ key: string; value: string }>(settings)
-        .filter((r) => !SECRET_SETTING.test(r.key))
+        .filter((r) => EXPORTED_SETTINGS.includes(r.key))
         .map((r) => [r.key, JSON.parse(r.value)]),
     ),
     categories: rows(categories),
@@ -80,16 +81,18 @@ build.get("/export", buildToken, async (c) => {
 build.get("/export/images/:id/:kind", buildToken, async (c) => {
   const { id, kind } = c.req.param();
   if (!/^\d+$/.test(id) || !/^[a-z0-9]+$/.test(kind)) return c.json({ error: "invalid image" }, 400);
+  const headers = { "cache-control": "no-store" };
+  if (c.env.IMAGES) {
+    const file = await c.env.DB.prepare("SELECT mime FROM image_files WHERE image_id = ? AND kind = ?")
+      .bind(Number(id), kind)
+      .first<{ mime: string }>();
+    const object = file && (await c.env.IMAGES.get(`images/${id}/${kind}`));
+    return object ? new Response(object.body, { headers: { ...headers, "content-type": file.mime } }) : c.notFound();
+  }
   const file = await c.env.DB.prepare("SELECT mime, bytes FROM image_files WHERE image_id = ? AND kind = ?")
     .bind(Number(id), kind)
     .first<{ mime: string; bytes: ArrayBuffer | null }>();
-  if (!file) return c.notFound();
-  const headers = { "content-type": file.mime, "cache-control": "no-store" };
-  if (c.env.IMAGES) {
-    const object = await c.env.IMAGES.get(`images/${id}/${kind}`);
-    return object ? new Response(object.body, { headers }) : c.notFound();
-  }
-  return file.bytes ? new Response(new Uint8Array(file.bytes), { headers }) : c.notFound();
+  return file?.bytes ? new Response(new Uint8Array(file.bytes), { headers: { ...headers, "content-type": file.mime } }) : c.notFound();
 });
 
 build.post("/theme-schema", buildToken, BODY_LIMIT, async (c) => {
@@ -127,7 +130,12 @@ build.get("/status", requireAdmin, async (c) => {
 
 build.post("/publish", requireAdmin, async (c) => {
   if (!c.env.DEPLOY_HOOK_URL) return c.json({ error: "DEPLOY_HOOK_URL is not set" }, 409);
-  const res = await fetch(c.env.DEPLOY_HOOK_URL, { method: "POST" });
+  let res: Response;
+  try {
+    res = await fetch(c.env.DEPLOY_HOOK_URL, { method: "POST", signal: AbortSignal.timeout(10_000) });
+  } catch {
+    return c.json({ error: "the deploy hook did not answer" }, 502);
+  }
   if (!res.ok) return c.json({ error: "the deploy hook failed", status: res.status }, 502);
   const last = { requested_at: Date.now(), by: c.var.admin.email };
   await setSetting(c.env.DB, "build.last_publish", last);

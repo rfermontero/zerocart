@@ -37,6 +37,11 @@ async function seedCatalog(): Promise<void> {
     env.DB.prepare("INSERT INTO settings (key, value) VALUES ('store', '{\"name\":\"Tienda\"}')"),
     env.DB.prepare("INSERT INTO settings (key, value) VALUES ('payments.stripe_secret', '\"sk_live_x\"')"),
     env.DB.prepare("INSERT INTO settings (key, value) VALUES ('payments.webhook', '\"whsec_x\"')"),
+    env.DB.prepare("INSERT INTO settings (key, value) VALUES ('payments.manual', '{\"bank\":\"ES00\"}')"),
+    env.DB.prepare("INSERT INTO settings (key, value) VALUES ('shipping.rates', '[{\"price\":500}]')"),
+    env.DB.prepare("INSERT INTO settings (key, value) VALUES ('email', '\"ops@example.com\"')"),
+    env.DB.prepare("INSERT INTO settings (key, value) VALUES ('brand.new_key', '\"surprise\"')"),
+    env.DB.prepare("INSERT INTO settings (key, value) VALUES ('hours', '{\"open\":\"08:00\"}')"),
   ]);
 }
 
@@ -77,9 +82,10 @@ describe("GET /export", () => {
     expect(body.product_categories).toEqual([{ product_id: 1, category_id: 1 }]);
     expect(body.categories.map((c: { slug: string }) => c.slug)).toEqual(["camisetas"]);
     expect(body.image_files).toEqual([{ image_id: 1, kind: "w480", mime: "image/webp", width: 480, height: 480, sha256: "a".repeat(64) }]);
-    expect(body.settings).toEqual({ store: { name: "Tienda" } });
+    expect(body.settings).toEqual({ store: { name: "Tienda" }, hours: { open: "08:00" } });
     expect(JSON.stringify(body)).not.toContain("sk_live_x");
     expect(JSON.stringify(body)).not.toContain("whsec_x");
+    for (const leaked of ["ES00", "ops@example.com", "surprise", "500"]) expect(JSON.stringify(body)).not.toContain(leaked);
   });
 });
 
@@ -169,7 +175,7 @@ describe("publish", () => {
     const hook = withEnv({ DEPLOY_HOOK_URL: "https://api.example.com/hook" });
     const res = await build.request("/publish", { method: "POST", headers }, hook);
     expect(res.status).toBe(202);
-    expect(fetchSpy).toHaveBeenCalledWith("https://api.example.com/hook", { method: "POST" });
+    expect(fetchSpy).toHaveBeenCalledWith("https://api.example.com/hook", expect.objectContaining({ method: "POST", signal: expect.any(AbortSignal) }));
 
     const status = await build.request("/status", { headers }, hook);
     expect(await status.json()).toMatchObject({ configured: true, last_publish: { by: admin } });
@@ -183,6 +189,13 @@ describe("publish", () => {
   it("is a conflict when no deploy hook is configured", async () => {
     const res = await build.request("/publish", { method: "POST", headers: await sessionHeaders() }, withEnv());
     expect(res.status).toBe(409);
+  });
+
+  it("is a bad gateway when the hook does not answer in time", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+    const headers = await sessionHeaders();
+    const hook = withEnv({ DEPLOY_HOOK_URL: "https://api.example.com/hook" });
+    expect((await build.request("/publish", { method: "POST", headers }, hook)).status).toBe(502);
   });
 
   it("does not record a publish when the hook fails", async () => {
