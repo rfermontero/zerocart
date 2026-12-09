@@ -8,6 +8,7 @@ import orders from "./modules/orders/routes";
 import { runOrderCron } from "./modules/orders/cron";
 import pages from "./modules/pages/routes";
 import payments from "./modules/payments/routes";
+import { stripeWebhook } from "./modules/payments/stripe-webhook";
 import rules from "./modules/rules/routes";
 import { handleRuleQueue } from "./modules/rules/queue";
 import type { AppEnv, Env } from "./env";
@@ -23,6 +24,8 @@ app.route("/api/checkout", checkout);
 app.route("/api/orders", orders);
 app.route("/api/rules", rules);
 app.route("/api/pages", pages);
+// Before the payments router, which requires an admin session; Stripe sends no session or Origin.
+app.post("/api/payments/stripe/webhook", stripeWebhook);
 app.route("/api/payments", payments);
 app.route("/api/invoices", invoices);
 
