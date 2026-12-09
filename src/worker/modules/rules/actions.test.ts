@@ -128,3 +128,33 @@ describe("customer_email action", () => {
     ).rejects.toThrow(PermanentError);
   });
 });
+
+describe("hardening", () => {
+  it("does not follow webhook redirects and treats a 3xx as a failure", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(null, { status: 302, headers: { location: "https://elsewhere.example.com/" } }),
+    );
+    await expect(
+      deliver(env, { event: "order.paid", action: "webhook", config: { url: "https://erp.example.com/hook", secret: "s" } }, order),
+    ).rejects.toThrow("302");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).redirect).toBe("manual");
+  });
+
+  it("fails permanently when store.url is not a valid URL", async () => {
+    await setSetting(env.DB, "store", { url: "not a url" });
+    await expect(
+      deliver(withEnv({ EMAIL: emailBinding }), { event: "order.paid", action: "email", config: { to: ["a@example.com"] } }, order),
+    ).rejects.toThrow(PermanentError);
+  });
+
+  it("keeps CR and LF out of the customer subject", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    await deliver(
+      withEnv({ RESEND_API_KEY: "re_test" }),
+      { event: "order.shipped", action: "customer_email", config: { subject_template: "Shipped {{ order.tracking }}", body_template: "x" } },
+      { ...order, tracking: "T\r\nBcc: a@b.c" },
+    );
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body.subject).not.toMatch(/[\r\n]/);
+  });
+});

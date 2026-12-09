@@ -54,3 +54,24 @@ describe("renderTemplate", () => {
     );
   });
 });
+
+describe("webhook host validation", () => {
+  it.each([
+    "https://localhost/hook",
+    "https://api.localhost/hook",
+    "https://127.0.0.1/hook",
+    "https://10.0.0.5/hook",
+    "https://0x7f.1/hook",
+    "https://[::1]/hook",
+    "https://[fd00::1]/hook",
+  ])("rejects %s", (url) => {
+    expect(() => parseRuleInput({ event: "order.paid", action: "webhook", config: { url } })).toThrow(RuleInputError);
+  });
+});
+
+describe("renderTemplate line breaks", () => {
+  it("replaces CR and LF in values so they cannot break a subject line", () => {
+    const order = { number: "ZC-1", total_cents: 100, currency: "EUR", tracking: "A\r\nBcc: x@y.z" };
+    expect(renderTemplate("{{ order.tracking }}", order)).toBe("A Bcc: x@y.z");
+  });
+});

@@ -45,9 +45,12 @@ function parseConfig(action: RuleAction, raw: Record<string, unknown>): Record<s
       return { to };
     }
     case "webhook": {
-      const url = new URL(text(raw.url, 2048, "url").trim()).href;
-      if (!url.startsWith("https://")) throw new RuleInputError("url must use https");
-      return { url };
+      const parsed = new URL(text(raw.url, 2048, "url").trim());
+      if (parsed.protocol !== "https:") throw new RuleInputError("url must use https");
+      if (parsed.hostname === "localhost" || parsed.hostname.endsWith(".localhost") || parsed.hostname.startsWith("[") || /^\d+(\.\d+){3}$/.test(parsed.hostname)) {
+        throw new RuleInputError("url must point to a public host");
+      }
+      return { url: parsed.href };
     }
     case "customer_email":
       return {
@@ -88,5 +91,6 @@ export function renderTemplate(
     total: money(order.total_cents, order.currency),
     tracking: order.tracking ?? "",
   };
+  for (const key of Object.keys(values)) values[key] = values[key].replace(/[\r\n]+/g, " ");
   return template.replace(/\{\{\s*order\.(\w+)\s*\}\}/g, (_, key: string) => values[key] ?? "");
 }

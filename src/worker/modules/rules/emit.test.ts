@@ -75,3 +75,19 @@ describe("emitOrderEvent", () => {
     expect(run.status).toBe("sent");
   });
 });
+
+describe("invalid hours", () => {
+  it("still queues every rule, sending now, when the hours setting cannot be evaluated", async () => {
+    await setSetting(env.DB, "hours", { open: "08:00", close: "22:00", tz: "Mars/Olympus" });
+    const orderId = await insertOrder(env.DB);
+    await insertRule(env.DB, { respect_hours: 1 });
+    await insertRule(env.DB);
+    const q = queue();
+    await emitOrderEvent(withEnv({ ACTIONS: q as unknown as Env["ACTIONS"] }), ctx(), "order.paid", orderId);
+    expect((await runs()).results).toHaveLength(2);
+    expect(q.sendBatch).toHaveBeenCalledWith([
+      expect.objectContaining({ delaySeconds: 0 }),
+      expect.objectContaining({ delaySeconds: 0 }),
+    ]);
+  });
+});
