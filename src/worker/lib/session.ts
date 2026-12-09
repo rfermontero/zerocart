@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import { setCookie } from "hono/cookie";
+import { deleteCookie, setCookie } from "hono/cookie";
 
-export const SESSION_COOKIE = "zc_session";
+export const SESSION_COOKIE = "__Host-zc_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function hashToken(token: string): Promise<string> {
@@ -32,4 +32,12 @@ export function setSessionCookie(c: Context, token: string): void {
     path: "/",
     maxAge: SESSION_TTL_MS / 1000,
   });
+}
+
+export function clearSessionCookie(c: Context): void {
+  deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
+}
+
+export async function purgeExpiredSessions(db: D1Database): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(Date.now()).run();
 }

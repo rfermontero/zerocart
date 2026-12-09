@@ -11,6 +11,7 @@ import payments from "./modules/payments/routes";
 import rules from "./modules/rules/routes";
 import { handleRuleQueue } from "./modules/rules/queue";
 import type { Env } from "./env";
+import { purgeExpiredSessions } from "./lib/session";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -27,6 +28,8 @@ app.route("/api/invoices", invoices);
 
 export default {
   fetch: app.fetch,
-  scheduled: (_controller, env) => runOrderCron(env),
+  scheduled: async (_controller, env) => {
+    await Promise.all([runOrderCron(env), purgeExpiredSessions(env.DB)]);
+  },
   queue: (batch, env) => handleRuleQueue(batch, env),
 } satisfies ExportedHandler<Env>;
