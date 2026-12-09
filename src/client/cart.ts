@@ -26,4 +26,12 @@ export function addLine(lines: Line[], variantId: number, qty: number): Line[] {
   return setLine(lines, variantId, (lines.find((l) => l.variantId === variantId)?.qty ?? 0) + qty);
 }
 
+// Whether a line can be stored: a positive safe-integer variant and an integer quantity of at least `min`.
+export const validLine = (variantId: number, qty: number, min: number) =>
+  Number.isSafeInteger(variantId) && variantId > 0 && Number.isInteger(qty) && qty >= min;
+
+export function assertLine(variantId: number, qty: number, min: number): void {
+  if (!validLine(variantId, qty, min)) throw new RangeError(`invalid cart line: variantId ${variantId}, qty ${qty}`);
+}
+
 export const count = (lines: Line[]) => lines.reduce((sum, l) => sum + l.qty, 0);

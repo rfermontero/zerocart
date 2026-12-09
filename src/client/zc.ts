@@ -1,4 +1,5 @@
-import { addLine, count, parseLines, setLine, type Line } from "./cart";
+import { addLine, assertLine, count, parseLines, setLine, validLine, type Line } from "./cart";
+import { checkoutBody, stockIds } from "./request";
 
 const KEY = "zc_cart";
 
@@ -17,7 +18,7 @@ function paint() {
 
 async function loadStock() {
   const els = [...document.querySelectorAll<HTMLElement>("[data-zc-stock]")];
-  const ids = [...new Set(els.map((el) => el.dataset.zcStock ?? ""))].filter((id) => /^\d+$/.test(id));
+  const ids = stockIds(els.map((el) => el.dataset.zcStock));
   if (ids.length === 0) return;
   const res = await fetch(`/api/checkout/stock?ids=${ids.join(",")}`);
   if (!res.ok) return;
@@ -36,10 +37,12 @@ const cart = {
     return count(read());
   },
   add(variantId: number, qty = 1, sourceElement?: Element) {
+    assertLine(variantId, qty, 1);
     write(addLine(read(), variantId, qty));
     document.dispatchEvent(new CustomEvent("zc:cart-add", { detail: { variantId, qty, sourceElement } }));
   },
   setQty(variantId: number, qty: number) {
+    assertLine(variantId, qty, 0);
     write(setLine(read(), variantId, qty));
   },
   remove(variantId: number) {
@@ -51,31 +54,20 @@ const cart = {
 };
 
 async function checkout(form: HTMLFormElement) {
-  const fd = new FormData(form);
-  const flags = ["accept_terms", "age_confirmed", "cf-turnstile-response"];
-  const body: Record<string, any> = {
-    items: read(),
-    customer: {},
-    address: {},
-    accept_terms: fd.has("accept_terms"),
-    age_confirmed: fd.has("age_confirmed"),
-    turnstile_token: fd.get("cf-turnstile-response"),
-  };
-  for (const [key, value] of fd) {
-    const [group, field] = key.split(".");
-    if (field && group in body) body[group][field] = value;
-    else if (!field && !flags.includes(key)) body[key] = value;
-  }
+  const body = checkoutBody([...new FormData(form)].map(([k, v]) => [k, String(v)]), read());
   const res = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => null);
   if (res.ok) cart.clear();
   return { ok: res.ok, status: res.status, data };
 }
 
+// Invalid data-attributes are ignored here; the cart API itself throws on bad input.
 document.addEventListener("click", (e) => {
   const el = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-zc-add]") : null;
-  const id = Number(el?.dataset.zcAdd);
-  if (el && Number.isInteger(id)) cart.add(id, Number(el.dataset.zcQty) || 1, el);
+  if (!el) return;
+  const id = Number(el.dataset.zcAdd);
+  const qty = el.dataset.zcQty === undefined ? 1 : Number(el.dataset.zcQty);
+  if (validLine(id, qty, 1)) cart.add(id, qty, el);
 });
 
 function init() {

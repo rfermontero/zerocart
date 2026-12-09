@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLine, count, MAX_QTY, parseLines, setLine } from "./cart";
+import { addLine, assertLine, count, MAX_QTY, parseLines, setLine, validLine } from "./cart";
 
 describe("cart lines", () => {
   it("adds to an existing line instead of duplicating it, capped at 99", () => {
@@ -37,5 +37,26 @@ describe("parseLines", () => {
       null,
     ]);
     expect(parseLines(raw)).toEqual([{ variantId: 1, qty: 2 }]);
+  });
+});
+
+describe("line validation", () => {
+  it.each([
+    [1.5, 1],
+    [0, 1],
+    [-1, 1],
+    [Number.NaN, 1],
+    [2 ** 53, 1],
+    [1, 1.5],
+    [1, 0],
+    [1, Number.NaN],
+  ])("rejects variantId %s and qty %s for add", (variantId, qty) => {
+    expect(validLine(variantId, qty, 1)).toBe(false);
+    expect(() => assertLine(variantId, qty, 1)).toThrow(RangeError);
+  });
+
+  it("allows qty 0 for setQty but not for add", () => {
+    expect(validLine(1, 0, 0)).toBe(true);
+    expect(validLine(1, 0, 1)).toBe(false);
   });
 });
