@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { AppEnv, Env } from "../../env";
+import type { AppEnv } from "../../env";
 import { decryptSecret } from "../../lib/secrets";
 import { getSetting } from "../../lib/settings";
 import { cancelOrders } from "../orders/cancel";
