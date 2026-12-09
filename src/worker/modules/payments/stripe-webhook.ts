@@ -63,7 +63,8 @@ async function apply(c: Context<AppEnv>, event: StripeEvent) {
     }
     case "checkout.session.expired": {
       const row = await db.prepare("SELECT id FROM orders WHERE stripe_session_id = ?").bind(o.id).first<{ id: number }>();
-      if (row) await cancelOrders(c.env, c.executionCtx, [row.id], ["pending"]);
+      // The session has just expired on the Stripe side, so there is nothing to expire.
+      if (row) await cancelOrders(c.env, c.executionCtx, [row.id], ["pending"], { expireSession: false });
       return;
     }
     case "charge.refunded": {
