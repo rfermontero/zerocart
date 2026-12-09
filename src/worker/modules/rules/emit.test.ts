@@ -40,7 +40,7 @@ describe("emitOrderEvent", () => {
     await insertRule(env.DB, { respect_hours: 1 });
     const q = queue();
     await emitOrderEvent(withEnv({ ACTIONS: q as unknown as Env["ACTIONS"] }), ctx(), "order.paid", orderId);
-    expect(q.sendBatch.mock.calls[0][0][0].delaySeconds).toBe(9 * 3600);
+    expect(q.sendBatch).toHaveBeenCalledWith([expect.objectContaining({ delaySeconds: 9 * 3600 })]);
   });
 
   it("runs inline with no retries when the queue is not bound", async () => {

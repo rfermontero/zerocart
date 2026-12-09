@@ -1,12 +1,10 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Env } from "../../env";
 import { handleRuleQueue } from "./queue";
 import { insertOrder, insertRule, insertRun, runRow } from "./fixtures";
 
 const message = (body: unknown) => ({ body, ack: vi.fn(), retry: vi.fn() });
 const batch = (...messages: ReturnType<typeof message>[]) => ({ messages }) as unknown as MessageBatch<unknown>;
-const withEnv = (overrides: Partial<Env> = {}): Env => ({ ...env, ...overrides });
 
 afterEach(() => vi.restoreAllMocks());
 
