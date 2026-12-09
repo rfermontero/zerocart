@@ -8,7 +8,7 @@ Open-source e-commerce framework that runs a whole store on Cloudflare's free pl
 
 Build a store on Zerocart: the framework is a dependency of your store repo, and the storefront is built from a theme you own.
 
-1. **Create the store repo** with `examples/store/` as a template: `package.json` depends on `"zerocart": "github:rfermontero/zerocart"`, and `wrangler.jsonc` points the Worker at `node_modules/zerocart`, the migrations at `node_modules/zerocart/migrations`, and the assets at `dist/site` (with `run_worker_first: ["/api/*"]` and `not_found_handling: "404-page"`).
+1. **Create the store repo** with `examples/store/` as a template: `package.json` depends on `"zerocart": "git+https://github.com/rfermontero/zerocart.git"` (https, so CI needs no SSH key), and `wrangler.jsonc` copies the framework's `rules` (the Worker imports `.md` templates) and points the Worker at `node_modules/zerocart`, the migrations at `node_modules/zerocart/migrations`, and the assets at `dist/site` (with `run_worker_first: ["/api/*"]` and `not_found_handling: "404-page"`).
 2. **Create your theme**: `npx zerocart new-theme theme` copies the default theme into `./theme`. Edit it, then:
    ```sh
    npm install
