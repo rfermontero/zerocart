@@ -1,4 +1,4 @@
--- Zerocart initial schema. Money is integer minor units (cents); VAT rates are basis points (2100 = 21 %).
+-- Money is integer minor units (cents); VAT rates are basis points (2100 = 21 %).
 
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);           -- JSON: store info, theme settings, routes, menus, image driver,
                                                                               -- shipping rates, payment methods, invoice series; secrets AES-GCM encrypted
