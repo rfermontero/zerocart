@@ -3,7 +3,7 @@ import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
 import { fail, int, onInvalid, text } from "../checkout/validate";
 import { emitOrderEvent, type OrderEvent } from "../rules/emit";
-import { invoiceSettings, issueInvoice } from "../invoices/issue";
+import { invoiceSettings, invoiceStatements } from "../invoices/issue";
 import { cancelOrders } from "./cancel";
 
 const STATUSES = ["pending", "awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review"];
@@ -52,21 +52,22 @@ orders.get("/:id", async (c) => {
   return c.json({ order: { ...order, shipping: order.shipping ? JSON.parse(order.shipping) : null }, items });
 });
 
-async function applied(c: Context<AppEnv>, id: number, changes: number, event: OrderEvent) {
+async function applied(c: Context<AppEnv>, id: number, changes: number, event: OrderEvent, extra: Record<string, string> = {}) {
   if (changes === 0) return rejected(c, id);
   c.executionCtx.waitUntil(emitOrderEvent(c.env, c.executionCtx, event, id).catch(() => {}));
-  return c.json({ ok: true, id });
+  return c.json({ ok: true, id, ...extra });
 }
 
 orders.post("/:id/mark-paid", async (c) => {
   const id = idParam(c);
-  // Checked first: a paid order must always have its invoice, so the status never changes without the settings to issue it.
-  if (!(await invoiceSettings(c.env.DB))) return c.json({ error: "invoice_settings_missing" }, 409);
-  const r = await c.env.DB.prepare("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'awaiting_payment'")
-    .bind(Date.now(), id)
-    .run();
-  if (r.meta.changes) await issueInvoice(c.env.DB, id);
-  return applied(c, id, r.meta.changes, "order.paid");
+  const db = c.env.DB;
+  const paidAt = Date.now();
+  // One batch: the status change and its invoice commit together or not at all. Without invoice settings the invoice stays pending.
+  const issuable = (await invoiceSettings(db)) !== null;
+  const update = db.prepare("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'awaiting_payment'").bind(paidAt, id);
+  const invoice = issuable ? await invoiceStatements(db, id, paidAt) : [];
+  const [r] = await db.batch([update, ...invoice]);
+  return applied(c, id, r.meta.changes, "order.paid", { invoice: issuable ? "issued" : "pending" });
 });
 
 orders.post("/:id/mark-shipped", async (c) => {

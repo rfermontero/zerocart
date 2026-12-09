@@ -41,33 +41,32 @@ export function vatBreakdown(lines: { vat_rate_bp: number; total_cents: number }
 const invoiceOf = (db: D1Database, orderId: number) =>
   db.prepare("SELECT id, series, number, issued_at, data FROM invoices WHERE order_id = ?").bind(orderId).first<InvoiceRow>();
 
-// Idempotent per order. Returns null when the order does not exist.
-export async function issueInvoice(db: D1Database, orderId: number): Promise<InvoiceRow | null> {
-  const existing = await invoiceOf(db, orderId);
-  if (existing) return existing;
+// Statements that record an order's invoice. The INSERT runs only while the order is paid at `paidAt`, so a caller
+// batches it with its own status change and both commit or neither does. The snapshot is built before any write.
+export async function invoiceStatements(db: D1Database, orderId: number, paidAt: number | null): Promise<D1PreparedStatement[]> {
   const settings = await invoiceSettings(db);
   if (!settings) throw new InvoiceError("invoice settings are not configured");
   const order = await db
-    .prepare("SELECT status, customer_name, payment_method, shipping_cents, surcharge_cents, total_cents, currency FROM orders WHERE id = ?")
+    .prepare("SELECT customer_name, payment_method, shipping_cents, surcharge_cents, total_cents, currency FROM orders WHERE id = ?")
     .bind(orderId)
-    .first<{ status: string; customer_name: string; payment_method: string; shipping_cents: number; surcharge_cents: number; total_cents: number; currency: string }>();
-  if (!order) return null;
-  if (!["paid", "shipped"].includes(order.status)) throw new InvoiceError("only paid orders can be invoiced");
+    .first<{ customer_name: string; payment_method: string; shipping_cents: number; surcharge_cents: number; total_cents: number; currency: string }>();
+  if (!order) return [];
 
   const { results: items } = await db
     .prepare("SELECT name, options, unit_price_cents, vat_rate_bp, quantity FROM order_items WHERE order_id = ? ORDER BY rowid")
     .bind(orderId)
     .all<{ name: string; options: string; unit_price_cents: number; vat_rate_bp: number; quantity: number }>();
-  const lines: Line[] = items.map((i) => ({
-    description: i.name,
-    components: Array.isArray(JSON.parse(i.options).components)
-      ? (JSON.parse(i.options).components as { name: string; qty: number }[]).map((c) => ({ name: c.name, qty: c.qty }))
-      : [],
-    qty: i.quantity,
-    unit_price_cents: i.unit_price_cents,
-    vat_rate_bp: i.vat_rate_bp,
-    total_cents: i.unit_price_cents * i.quantity,
-  }));
+  const lines: Line[] = items.map((i) => {
+    const components = JSON.parse(i.options).components;
+    return {
+      description: i.name,
+      components: Array.isArray(components) ? (components as { name: string; qty: number }[]).map((c) => ({ name: c.name, qty: c.qty })) : [],
+      qty: i.quantity,
+      unit_price_cents: i.unit_price_cents,
+      vat_rate_bp: i.vat_rate_bp,
+      total_cents: i.unit_price_cents * i.quantity,
+    };
+  });
   // Shipping and the payment surcharge are taxed at the highest rate of the order (a stated assumption, see DESIGN).
   const top = Math.max(...items.map((i) => i.vat_rate_bp));
   const extras = [
@@ -95,20 +94,30 @@ export async function issueInvoice(db: D1Database, orderId: number): Promise<Inv
     total_cents: total,
     footer_note: settings.footer_note,
   };
-  // One statement computes the next number and inserts: the sequence cannot skip or repeat within the series.
-  const insert = () =>
+  // The number is computed inside the INSERT, so it always follows the highest number of its series.
+  return [
     db
       .prepare(
-        "INSERT INTO invoices (series, number, order_id, issued_at, data) SELECT ?, COALESCE(MAX(number), 0) + 1, ?, ?, ? FROM invoices WHERE series = ? RETURNING id, series, number, issued_at, data",
+        `INSERT INTO invoices (series, number, order_id, issued_at, data)
+         SELECT ?, COALESCE((SELECT MAX(number) FROM invoices WHERE series = ?), 0) + 1, ?, ?, ?
+         WHERE EXISTS (SELECT 1 FROM orders WHERE id = ? AND status IN ('paid', 'shipped') AND paid_at IS ?)`,
       )
-      .bind(settings.series, orderId, issuedAt, JSON.stringify(data), settings.series)
-      .first<InvoiceRow>();
+      .bind(settings.series, settings.series, orderId, issuedAt, JSON.stringify(data), orderId, paidAt),
+  ];
+}
+
+// Idempotent per order. Returns null when the order does not exist.
+export async function issueInvoice(db: D1Database, orderId: number): Promise<InvoiceRow | null> {
+  const existing = await invoiceOf(db, orderId);
+  if (existing) return existing;
+  const order = await db.prepare("SELECT status, paid_at FROM orders WHERE id = ?").bind(orderId).first<{ status: string; paid_at: number | null }>();
+  if (!order) return null;
+  if (!["paid", "shipped"].includes(order.status)) throw new InvoiceError("only paid orders can be invoiced");
   try {
-    return (await insert())!;
+    await db.batch(await invoiceStatements(db, orderId, order.paid_at));
   } catch (err) {
     // A concurrent issue for the same order wins on UNIQUE(order_id); anything else gets one retry.
-    const again = await invoiceOf(db, orderId);
-    if (again) return again;
-    return (await insert())!;
+    if (!(await invoiceOf(db, orderId))) await db.batch(await invoiceStatements(db, orderId, order.paid_at));
   }
+  return invoiceOf(db, orderId);
 }

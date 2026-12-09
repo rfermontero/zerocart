@@ -82,19 +82,41 @@ describe("issuing on mark-paid", () => {
 
   it("issues the invoice when an awaiting order is marked paid", async () => {
     const id = await order({ status: "awaiting_payment" });
-    expect((await admin(`/api/orders/${id}/mark-paid`, { method: "POST" })).status).toBe(200);
+    const paid = await admin(`/api/orders/${id}/mark-paid`, { method: "POST" });
+    expect(paid.status).toBe(200);
+    expect(await paid.json()).toMatchObject({ ok: true, invoice: "issued" });
     const inv = await invoiceOf(id);
     expect(inv).toMatchObject({ series: "A", number: 1 });
     expect(await (await admin(`/api/invoices/order/${id}`)).json()).toMatchObject({ number: `A-${year}-00001` });
   });
 
-  it("refuses to mark paid when invoice settings are missing and leaves the order awaiting payment", async () => {
+  it("marks the order paid with its invoice pending when settings are missing, and issues it later", async () => {
     await env.DB.prepare("DELETE FROM settings WHERE key = 'invoices'").run();
     const id = await order({ status: "awaiting_payment" });
     const res = await admin(`/api/orders/${id}/mark-paid`, { method: "POST" });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "invoice_settings_missing" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, invoice: "pending" });
+    expect((await row<{ status: string }>("SELECT status FROM orders WHERE id = ?", id))!.status).toBe("paid");
+    expect(await invoiceCount()).toBe(0);
+    await setSetting(env.DB, "invoices", settings);
+    expect((await admin(`/api/invoices/order/${id}`, { method: "POST" })).status).toBe(200);
+    expect(await invoiceCount()).toBe(1);
+  });
+
+  it("leaves the order awaiting payment when its invoice cannot be recorded", async () => {
+    const id = await order({ status: "awaiting_payment" });
+    await env.DB.prepare("INSERT INTO invoices (series, number, order_id, issued_at, data) VALUES ('A', 99, ?, 1, '{}')").bind(id).run();
+    expect((await admin(`/api/orders/${id}/mark-paid`, { method: "POST" })).status).toBe(500);
+    expect(await row("SELECT status, paid_at FROM orders WHERE id = " + id)).toEqual({ status: "awaiting_payment", paid_at: null });
+    expect(await invoiceCount()).toBe(1);
+  });
+
+  it("stops before any write when the invoice snapshot cannot be built", async () => {
+    const id = await order({ status: "awaiting_payment" });
+    await env.DB.prepare("UPDATE orders SET total_cents = 9999 WHERE id = ?").bind(id).run();
+    expect((await admin(`/api/orders/${id}/mark-paid`, { method: "POST" })).status).toBe(500);
     expect((await row<{ status: string }>("SELECT status FROM orders WHERE id = ?", id))!.status).toBe("awaiting_payment");
+    expect(await invoiceCount()).toBe(0);
   });
 });
 
