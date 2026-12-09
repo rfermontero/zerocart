@@ -150,3 +150,72 @@ describe("menus", () => {
     expect((await call("PUT", "/menus", { menus: input })).status).toBe(422);
   });
 });
+
+describe("store settings", () => {
+  const store = {
+    name: "Tienda",
+    url: "https://shop.example/",
+    currency: "EUR",
+    legal_name: "Ana Pérez SL",
+    tax_id: "B12345678",
+    address: "Calle Mayor 1, Madrid",
+    email: "info@shop.example",
+    phone: "+34 600 000 000",
+    age_notice: "Venta de alcohol a mayores de 18 años.",
+    age_gate: true,
+    min_age: 18,
+  };
+  const hours = { open: "09:00", close: "18:00", tz: "Europe/Madrid" };
+
+  it("returns empty settings until they are saved", async () => {
+    const res = await json(await call("GET", "/store"));
+    expect(res).toEqual({ store: {}, routes: expect.objectContaining({ product: "/products/:slug" }), hours: null });
+  });
+
+  it("saves the store, routes and hours; the url is stored as its https origin", async () => {
+    const res = await call("PUT", "/store", { store, routes: { category: "/c/:slug" }, hours });
+    expect(res.status).toBe(200);
+    const saved = await json(await call("GET", "/store"));
+    expect(saved.store).toMatchObject({ url: "https://shop.example", age_gate: true, min_age: 18 });
+    expect(saved.routes).toMatchObject({ category: "/c/:slug", product: "/products/:slug" });
+    expect(saved.hours).toEqual(hours);
+  });
+
+  it("accepts an unset store url and null hours", async () => {
+    expect((await call("PUT", "/store", { store: { ...store, url: "" }, hours: null })).status).toBe(200);
+    expect(await json(await call("GET", "/store"))).toMatchObject({ hours: null, store: { url: null } });
+  });
+
+  it.each([
+    ["an http url", { url: "http://shop.example" }],
+    ["a javascript url", { url: "javascript:alert(1)" }],
+    ["an unknown currency", { currency: "XXQ" }],
+    ["a malformed currency", { currency: "euro" }],
+    ["a bad email", { email: "nope" }],
+    ["an empty name", { name: "" }],
+    ["a min age above 99", { min_age: 150 }],
+    ["age_gate that is not a boolean", { age_gate: "yes" }],
+  ])("rejects a store with %s", async (_, overrides) => {
+    expect((await call("PUT", "/store", { store: { ...store, ...overrides }, hours: null })).status).toBe(422);
+  });
+
+  it.each([
+    ["a product route without :slug", { product: "/products" }],
+    ["a page route without :slug", { page: "/pages" }],
+    ["a fixed route with :slug", { cart: "/cart/:slug" }],
+    ["two placeholders", { product: "/products/:slug/:slug" }],
+    ["a reserved first segment", { products: "/admin/x" }],
+    ["an uppercase segment", { products: "/Tienda" }],
+    ["two routes that are the same", { cart: "/shop", checkout: "/shop" }],
+  ])("rejects routes with %s", async (_, routes) => {
+    expect((await call("PUT", "/store", { store, routes, hours: null })).status).toBe(422);
+  });
+
+  it.each([
+    ["an unpadded time", { open: "9:00", close: "18:00", tz: "Europe/Madrid" }],
+    ["an unknown time zone", { open: "09:00", close: "18:00", tz: "Mars/Olympus" }],
+    ["a missing close", { open: "09:00", tz: "Europe/Madrid" }],
+  ])("rejects hours with %s", async (_, h) => {
+    expect((await call("PUT", "/store", { store, routes: {}, hours: h })).status).toBe(422);
+  });
+});
