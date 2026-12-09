@@ -8,6 +8,7 @@ import Theme from "./sections/theme";
 import Payments from "./sections/payments";
 import Rules from "./sections/rules";
 import Settings from "./sections/settings";
+import { Gate, Header } from "./shell";
 
 const sections = [
   { id: "catalog", label: "nav.catalog", Component: Catalog },
@@ -26,7 +27,7 @@ function currentSection(): SectionId {
   return sections.find((s) => s.id === id)?.id ?? "catalog";
 }
 
-function App() {
+function App({ email }: { email: string }) {
   const [active, setActive] = useState<SectionId>(currentSection);
   useEffect(() => {
     const onHash = () => setActive(currentSection());
@@ -36,6 +37,7 @@ function App() {
   const { Component } = sections.find((s) => s.id === active)!;
   return (
     <div>
+      <Header email={email} />
       <nav>
         {sections.map((s) => (
           <a key={s.id} href={`#/${s.id}`} aria-current={s.id === active ? "page" : undefined}>
@@ -50,4 +52,4 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById("app")!);
+render(<Gate>{(email) => <App email={email} />}</Gate>, document.getElementById("app")!);

@@ -1,3 +1,7 @@
 {
-  "settings.placeholder": "Próximamente."
+  "settings.admins.title": "Administradores",
+  "settings.admins.email": "Correo",
+  "settings.admins.add": "Añadir administrador",
+  "settings.admins.remove": "Quitar",
+  "settings.admins.error": "No se pudieron actualizar los administradores. Revisa el correo e inténtalo de nuevo."
 }
