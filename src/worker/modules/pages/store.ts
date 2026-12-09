@@ -1,4 +1,4 @@
-import { DEFAULT_ROUTES } from "../../../build/data";
+import { DEFAULT_ROUTES } from "../../../shared/routes";
 import { fail, int, isObject, optText, text } from "../catalog/validate";
 import { ADMIN_PATHS } from "./urls";
 

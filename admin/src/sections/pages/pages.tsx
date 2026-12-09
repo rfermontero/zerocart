@@ -37,6 +37,14 @@ export default function Pages() {
     }
   };
 
+  const seedLegal = () =>
+    api<{ created: string[]; skipped: string[] }>("/api/pages/seed-legal", { method: "POST" })
+      .then((r) => {
+        setMessage(t("pages.legal.created").replace("{count}", String(r.created.length)));
+        return load();
+      })
+      .catch(() => setMessage(t("pages.error")));
+
   const remove = async (id: number) => {
     await api(`/api/pages/${id}`, { method: "DELETE" }).catch(() => setMessage(t("pages.error")));
     await load();
@@ -55,7 +63,8 @@ export default function Pages() {
       <h2>{t("pages.title")}</h2>
       {message && <p role="status">{message}</p>}
       <p>
-        <button type="button" onClick={() => setCurrent(blank)}>{t("pages.new")}</button>
+        <button type="button" onClick={() => setCurrent(blank)}>{t("pages.new")}</button>{" "}
+        <button type="button" onClick={seedLegal}>{t("pages.legal.seed")}</button>
       </p>
       <ul>
         {list.map((p) => (

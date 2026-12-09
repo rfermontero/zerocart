@@ -4,7 +4,8 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve, sep } from "node:path";
 import { buildAssets } from "./assets";
-import { isSafeTarget, prepare, type ExportData, type MediaFile, type Site } from "./data";
+import { isSafeTarget } from "../shared/routes";
+import { prepare, type ExportData, type MediaFile, type Site } from "./data";
 import { createEngine } from "./liquid";
 import { parseSchema, type ThemeSchema } from "./theme-schema";
 

@@ -35,5 +35,7 @@
   "pages.menus.type.url": "URL",
   "pages.menus.type.page": "Page",
   "pages.menus.type.category": "Category",
-  "pages.menus.type.product": "Product"
+  "pages.menus.type.product": "Product",
+  "pages.legal.seed": "Create legal page drafts",
+  "pages.legal.created": "{count} legal page drafts created. Review them before publishing."
 }

@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "zerocart",
   "main": "src/worker/index.ts",
+  // Legal page templates are Markdown text, bundled as strings.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"] }],
   "compatibility_date": "2026-08-22",
   // Builds dist/site before dev and deploy so the assets binding has a directory.
   "build": {

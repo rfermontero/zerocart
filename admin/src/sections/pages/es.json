@@ -35,5 +35,7 @@
   "pages.menus.type.url": "URL",
   "pages.menus.type.page": "Página",
   "pages.menus.type.category": "Categoría",
-  "pages.menus.type.product": "Producto"
+  "pages.menus.type.product": "Producto",
+  "pages.legal.seed": "Crear borradores legales",
+  "pages.legal.created": "Se han creado {count} borradores legales. Revísalos antes de publicarlos."
 }

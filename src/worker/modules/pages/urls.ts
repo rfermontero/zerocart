@@ -1,4 +1,4 @@
-import { DEFAULT_ROUTES, isSafeTarget } from "../../../build/data";
+import { DEFAULT_ROUTES, isSafeTarget } from "../../../shared/routes";
 import { getSetting } from "../../lib/settings";
 import { fail, text } from "../catalog/validate";
 

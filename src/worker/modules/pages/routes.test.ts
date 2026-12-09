@@ -219,3 +219,60 @@ describe("store settings", () => {
     expect((await call("PUT", "/store", { store, routes: {}, hours: h })).status).toBe(422);
   });
 });
+
+describe("legal page drafts", () => {
+  const store = { name: "Tienda", legal_name: "Ana Pérez SL", tax_id: "B12345678", address: "Calle Mayor 1", email: "info@shop.example" };
+  const bodies = async () => (await env.DB.prepare("SELECT slug, title, body_md, template, status FROM pages ORDER BY slug").all()).results as any[];
+
+  it("creates five Spanish drafts, each starting with the review note", async () => {
+    await setSetting(env.DB, "store", store);
+    const result = await json(await call("POST", "/seed-legal"));
+    expect({ ...result, created: result.created.sort() }).toEqual({
+      created: ["aviso-legal", "condiciones-de-venta", "envios-y-devoluciones", "politica-de-cookies", "politica-de-privacidad"],
+      skipped: [],
+    });
+    const rows = await bodies();
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      expect(row).toMatchObject({ template: "legal", status: "draft" });
+      expect(row.body_md.startsWith("**Revisa este texto con un profesional antes de publicarlo.**")).toBe(true);
+    }
+  });
+
+  it("fills the store placeholders and leaves no Liquid placeholder behind", async () => {
+    await setSetting(env.DB, "store", store);
+    await call("POST", "/seed-legal");
+    const aviso = (await bodies()).find((r) => r.slug === "aviso-legal").body_md;
+    expect(aviso).toContain("Ana Pérez SL");
+    expect(aviso).toContain("B12345678");
+    expect(aviso).toContain("info@shop.example");
+    for (const row of await bodies()) expect(row.body_md).not.toContain("{{");
+  });
+
+  it("marks an unset store field instead of leaving a placeholder", async () => {
+    await call("POST", "/seed-legal");
+    const aviso = (await bodies()).find((r) => r.slug === "aviso-legal").body_md;
+    expect(aviso).toContain("[completar]");
+  });
+
+  it("states the minimum age in the terms only when the age gate is on", async () => {
+    await setSetting(env.DB, "store", { ...store, age_gate: true, min_age: 21 });
+    await call("POST", "/seed-legal");
+    expect((await bodies()).find((r) => r.slug === "condiciones-de-venta").body_md).toContain("21 años");
+    await env.DB.prepare("DELETE FROM pages").run();
+    await setSetting(env.DB, "store", { ...store, age_gate: false });
+    await call("POST", "/seed-legal");
+    expect((await bodies()).find((r) => r.slug === "condiciones-de-venta").body_md).not.toContain("años");
+  });
+
+  it("skips slugs that exist, so a second run changes nothing", async () => {
+    await call("POST", "/", { slug: "aviso-legal", title: "Mi aviso", body_md: "Propio", status: "published" });
+    const first = await json(await call("POST", "/seed-legal"));
+    expect(first.skipped).toEqual(["aviso-legal"]);
+    const second = await json(await call("POST", "/seed-legal"));
+    expect(second).toEqual({ created: [], skipped: expect.arrayContaining(["aviso-legal", "politica-de-cookies"]) });
+    const rows = await bodies();
+    expect(rows).toHaveLength(5);
+    expect(rows.find((r) => r.slug === "aviso-legal")).toMatchObject({ title: "Mi aviso", body_md: "Propio", status: "published" });
+  });
+});

@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { DEFAULT_ROUTES } from "../../../build/data";
+import { DEFAULT_ROUTES } from "../../../shared/routes";
 import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
 import { getSetting, setSetting } from "../../lib/settings";
 import { fail, InvalidInput, isObject, oneOf, optText, slug, text } from "../catalog/validate";
+import { LEGAL_PAGES, REVIEW_NOTE, fillLegal } from "./legal";
 import { parseMenus } from "./menus";
 import { parseHours, parseRoutes, parseStore } from "./store";
 import { assertNoRedirectAt, currentRoutes, movedRedirect, parseRedirect, reservedSlugs, routeUrl } from "./urls";
@@ -81,6 +82,30 @@ pages.put("/:id{[0-9]+}", async (c) => {
   );
   const results = await db.batch(stmts);
   return c.json(results[results.length - 1].results[0]);
+});
+
+// Creates the Spanish legal pages as drafts. Slugs that already exist are skipped, so running it twice is harmless.
+pages.post("/seed-legal", async (c) => {
+  const db = c.env.DB;
+  const store = await getSetting<Record<string, unknown>>(db, "store", {});
+  const existing = new Set((await db.prepare("SELECT slug FROM pages").all<{ slug: string }>()).results.map((r) => r.slug));
+  const created: string[] = [];
+  const skipped: string[] = [];
+  const stmts: D1PreparedStatement[] = [];
+  for (const page of LEGAL_PAGES) {
+    if (existing.has(page.slug)) {
+      skipped.push(page.slug);
+      continue;
+    }
+    created.push(page.slug);
+    stmts.push(
+      db
+        .prepare("INSERT INTO pages (slug, title, body_md, template, status, updated_at) VALUES (?, ?, ?, 'legal', 'draft', ?)")
+        .bind(page.slug, page.title, `${REVIEW_NOTE}\n\n${fillLegal(page.body, store)}`, Date.now()),
+    );
+  }
+  if (stmts.length) await db.batch(stmts);
+  return c.json({ created, skipped });
 });
 
 pages.delete("/:id{[0-9]+}", async (c) => {

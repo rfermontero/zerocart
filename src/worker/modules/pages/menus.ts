@@ -1,4 +1,4 @@
-import { isSafeTarget } from "../../../build/data";
+import { isSafeTarget } from "../../../shared/routes";
 import { fail, isObject, oneOf, slug, text } from "../catalog/validate";
 import { ADMIN_PATHS } from "./urls";
 
