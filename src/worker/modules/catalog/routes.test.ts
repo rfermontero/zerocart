@@ -12,10 +12,16 @@ beforeEach(async () => {
   cookie = `${SESSION_COOKIE}=${await createSession(env.DB, "owner@example.com")}`;
 });
 
+const ORIGIN = "http://localhost";
+
 const call = (method: string, path: string, body?: unknown, e: Env = env) =>
   catalog.request(
     path,
-    { method, headers: { cookie, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) },
+    {
+      method,
+      headers: { cookie, "content-type": "application/json", ...(method === "GET" ? {} : { origin: ORIGIN }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
     e,
   );
 
@@ -200,7 +206,7 @@ describe("products", () => {
   });
 
   it("malformed JSON is 400", async () => {
-    const res = await catalog.request("/products", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{" }, env);
+    const res = await catalog.request("/products", { method: "POST", headers: { cookie, origin: ORIGIN, "content-type": "application/json" }, body: "{" }, env);
     expect(res.status).toBe(400);
   });
 

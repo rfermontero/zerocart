@@ -21,8 +21,14 @@ const png = (size = 64) => {
   return b;
 };
 
+const ORIGIN = "http://localhost";
+
 const call = (method: string, path: string, body?: unknown, e: Env = env, headers: Record<string, string> = {}) =>
-  catalog.request(path, { method, headers: { cookie, ...headers }, body: body as BodyInit | undefined }, e);
+  catalog.request(
+    path,
+    { method, headers: { cookie, ...(method === "GET" ? {} : { origin: ORIGIN }), ...headers }, body: body as BodyInit | undefined },
+    e,
+  );
 
 const json = async <T = any>(res: Response): Promise<T> => (await res.json()) as T;
 
@@ -128,7 +134,7 @@ describe("file validation", () => {
     });
     const res = await catalog.request(
       `/images/${imageId}/files/w480?width=10&height=10`,
-      { method: "PUT", headers: { cookie, "content-type": "image/webp" }, body, duplex: "half" } as RequestInit,
+      { method: "PUT", headers: { cookie, origin: ORIGIN, "content-type": "image/webp" }, body, duplex: "half" } as RequestInit,
       env,
     );
     expect(res.status).toBe(411);
@@ -137,7 +143,7 @@ describe("file validation", () => {
   it("rejects a declared size over the driver limit with 413 before reading the body", async () => {
     const res = await catalog.request(
       `/images/${imageId}/files/w480?width=10&height=10`,
-      { method: "PUT", headers: { cookie, "content-type": "image/webp", "content-length": String(MB + 1) }, body: webp() },
+      { method: "PUT", headers: { cookie, origin: ORIGIN, "content-type": "image/webp", "content-length": String(MB + 1) }, body: webp() },
       d1Env,
     );
     expect(res.status).toBe(413);
@@ -147,7 +153,7 @@ describe("file validation", () => {
     expect((await upload("w480", png(), "width=10&height=10", "image/png")).status).toBe(415);
     const res = await catalog.request(
       "/images/999/files/w480?width=10&height=10",
-      { method: "PUT", headers: { cookie, "content-type": "image/png" }, body: png() },
+      { method: "PUT", headers: { cookie, origin: ORIGIN, "content-type": "image/png" }, body: png() },
       env,
     );
     expect(res.status).toBe(404);
