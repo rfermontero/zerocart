@@ -10,6 +10,7 @@
   "assets": {
     "directory": "./dist/site",
     "binding": "ASSETS",
+    "not_found_handling": "404-page",
     // Storefront and admin pages are static; only the API runs in the Worker.
     "run_worker_first": ["/api/*"],
   },

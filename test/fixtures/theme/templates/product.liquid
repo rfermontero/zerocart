@@ -1,0 +1,7 @@
+<h1>{{ product.name }}</h1>
+<p>{{ product.description }}</p>
+<p class="price">{{ product.price_cents | money }}</p>
+<p>{{ product.custom.material }}</p>
+{% if product.custom.photo %}<img class="photo" src="{{ product.custom.photo | image_url: 480 }}" alt="{{ product.custom.photo.alt }}">{% endif %}
+{% for image in product.images %}<img src="{{ image | image_url: 960 }}" srcset="{{ image | image_srcset }}" alt="{{ image.alt }}">{% endfor %}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":{{ product.name | json_script }},"description":{{ product.description | json_script }}}</script>
