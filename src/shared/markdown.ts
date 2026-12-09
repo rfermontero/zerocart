@@ -5,13 +5,21 @@ export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ESCAPES[c
 // Checked after escaping, so no quote can end the href attribute. Protocol-relative and backslash targets are refused.
 const SAFE_HREF = /^(https?:\/\/|mailto:|\/(?![/\\]))[^\s"'<>]*$/i;
 
+// Bounded quantifiers keep every match linear: an unclosed run of brackets or markers cannot make the renderer quadratic.
+const LINK = /\[([^\][\n]{1,200})\]\(([^\s)*]{1,500})\)/g;
+
+// Links are swapped for tokens before emphasis runs, so an emphasis marker never opens inside a link or closes outside it.
 function inline(line: string, vars: Record<string, string>): string {
-  const html = escapeHtml(line)
-    .replace(/\[([^\]]+)\]\(([^\s)*]+)\)/g, (match, text: string, url: string) =>
-      SAFE_HREF.test(url) ? `<a href="${url}" rel="noopener noreferrer">${text}</a>` : match,
-    )
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>");
+  const links: string[] = [];
+  const html = escapeHtml(line.replace(/\0/g, ""))
+    .replace(LINK, (match, label: string, url: string) => {
+      if (!SAFE_HREF.test(url)) return match;
+      links.push(`<a href="${url}" rel="noopener noreferrer">${label}</a>`);
+      return `\0${links.length - 1}\0`;
+    })
+    .replace(/\*\*(.{1,500}?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*(.{1,500}?)\*/g, "<em>$1</em>")
+    .replace(/\0(\d+)\0/g, (_, i: string) => links[Number(i)]);
   return html.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (match, key: string) => (key in vars ? escapeHtml(vars[key]) : match));
 }
 

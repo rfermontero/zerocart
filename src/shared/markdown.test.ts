@@ -71,4 +71,29 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("")).toBe("");
     expect(renderMarkdown("  \n\n ")).toBe("");
   });
+
+  it("keeps a link inside bold without splitting the tags", () => {
+    expect(renderMarkdown("**[a](https://x.test)**")).toBe('<p><strong><a href="https://x.test" rel="noopener noreferrer">a</a></strong></p>');
+  });
+
+  it("does not let bold run into a link's label", () => {
+    expect(renderMarkdown("**a [b** c](https://x.test)")).toBe('<p>**a <a href="https://x.test" rel="noopener noreferrer">b** c</a></p>');
+  });
+
+  it("does not turn a label longer than 200 characters into a link", () => {
+    const html = renderMarkdown(`[${"x".repeat(300)}](https://x.test)`);
+    expect(html).not.toContain("<a ");
+  });
+
+  it.each([
+    ["an unclosed bracket run", "[".repeat(5000)],
+    ["an unclosed link start run", "[a](".repeat(5000)],
+    ["a link without its closing paren, repeated", "[a](b".repeat(5000)],
+    ["an unclosed bold run", "**".repeat(5000)],
+    ["an unclosed italic run", "*".repeat(5000)],
+  ])("renders %s in under 20 ms", (_, md) => {
+    const start = performance.now();
+    renderMarkdown(md);
+    expect(performance.now() - start).toBeLessThan(20);
+  });
 });
