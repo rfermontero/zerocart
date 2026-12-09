@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSetting } from "../../lib/settings";
+import { insertRule } from "../rules/fixtures";
 import { call, ctx, json, seedShop } from "./fixtures";
 
 const method = { id: "transfer", name: "Bank transfer", instructions_md: "Pay {{ order.total }} ref **{{ order.number }}**", surcharge_cents: 0, enabled: true };
@@ -223,6 +224,24 @@ describe("Turnstile", () => {
     const spy = verdict(true);
     expect((await post(order(), secretEnv)).status).toBe(403);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("order events", () => {
+  it("records a queued action run for the new order when an enabled rule listens to awaiting_payment", async () => {
+    await insertRule(env.DB, { event: "order.awaiting_payment" });
+    await insertRule(env.DB, { event: "order.awaiting_payment", enabled: 0 });
+    const queue = { sendBatch: vi.fn(async () => ({ metadata: [] })) };
+    const pending: Promise<unknown>[] = [];
+    const tracking = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+    const res = await call("/api/checkout", json("POST", order()), { ...insecureEnv, ACTIONS: queue } as typeof env, tracking);
+    expect(res.status).toBe(201);
+    await Promise.all(pending);
+    const run = await env.DB.prepare(
+      "SELECT ar.event, ar.status, o.number FROM action_runs ar JOIN orders o ON o.id = ar.order_id",
+    ).first<{ event: string; status: string; number: string }>();
+    expect(run).toEqual({ event: "order.awaiting_payment", status: "queued", number: "Z-000001" });
+    expect(queue.sendBatch).toHaveBeenCalledTimes(1);
   });
 });
 

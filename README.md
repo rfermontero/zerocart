@@ -21,4 +21,4 @@ Migrations are applied locally with `npx wrangler d1 migrations apply DB --local
 
 ## Checkout bot protection
 
-The checkout form is protected by Cloudflare Turnstile when `TURNSTILE_SECRET` is set. If it is unset, the checkout skips the server-side check (fine for local development). **Set both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in production**, otherwise bots can place orders that lock stock. Per-IP rate limiting is not implemented in v1.
+The checkout form is protected by Cloudflare Turnstile. `POST /api/checkout` **fails closed**: without `TURNSTILE_SECRET` it returns 503, and a failed or timed-out siteverify returns 403. Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in production. For local development only, `ZC_INSECURE_SKIP_TURNSTILE=1` skips the check; never set it in production. Per-IP rate limiting is not implemented in v1.
