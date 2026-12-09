@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="{{ 'app.css' | asset_url }}">
 </head>
 <body style="--zc-accent: {{ settings.accent }}">
-{% render 'snippets/header' %}
+{% include 'snippets/header' %}
 <main>{{ content_for_layout | raw }}</main>
 <script>document.documentElement.dataset.theme = "fixture";</script>
 <script type="module" src="{{ 'app.ts' | asset_url }}"></script>

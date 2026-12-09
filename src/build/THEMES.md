@@ -31,7 +31,7 @@ Budgets are warnings, never failures.
 theme.json
 templates/   layout.liquid, index, products, product, category, cart, checkout, page, page.<name>, 404  (.liquid)
 sections/    <type>.liquid           rendered by {% section type %}
-snippets/    <name>.liquid           rendered by {% render 'snippets/<name>' %}
+snippets/    <name>.liquid           rendered by {% include 'snippets/<name>' %} (it shares the page's variables; `render` isolates them)
 assets/      *.js *.ts *.css         bundled entry points (esbuild, hashed)
              svg/<name>.svg          inlined with {% svg 'name' %}
              anything else           copied with a hashed name
