@@ -348,3 +348,28 @@ describe("seed-legal skips slugs that are reserved or redirected", () => {
     expect(result.created).not.toContain("politica-de-cookies");
   });
 });
+
+describe("routes and existing pages", () => {
+  const store = { name: "Tienda" };
+
+  it("refuses a route that an existing page already occupies", async () => {
+    await call("POST", "/", page({ slug: "aviso" }));
+    expect((await call("PUT", "/store", { store, routes: { cart: "/aviso" }, hours: null })).status).toBe(422);
+  });
+
+  it("allows a route that no page occupies, and a longer pattern under a page slug", async () => {
+    await call("POST", "/", page({ slug: "aviso" }));
+    expect((await call("PUT", "/store", { store, routes: { cart: "/carrito" }, hours: null })).status).toBe(200);
+    expect((await call("PUT", "/store", { store, routes: { category: "/aviso/:slug" }, hours: null })).status).toBe(200);
+  });
+
+  it("does not apply the reserved check to an existing page's unchanged slug", async () => {
+    const { results } = await env.DB.prepare("INSERT INTO pages (slug, title, body_md, status, updated_at) VALUES ('cart', 'Carrito', '', 'draft', 1) RETURNING id").all<{ id: number }>();
+    expect((await call("PUT", `/${results[0].id}`, page({ slug: "cart", title: "Nuevo", status: "draft" }))).status).toBe(200);
+  });
+
+  it("still refuses to move a page onto a reserved slug", async () => {
+    const created = await json(await call("POST", "/", page({ slug: "uno", status: "draft" })));
+    expect((await call("PUT", `/${created.id}`, page({ slug: "cart", status: "draft" }))).status).toBe(422);
+  });
+});

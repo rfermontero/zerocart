@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { DEFAULT_ROUTES } from "../../../shared/routes";
 import type { AppEnv } from "../../env";
+import { DEFAULT_ROUTES } from "../../../shared/routes";
 import { requireAdmin } from "../../lib/require-admin";
 import { getSetting, setSetting } from "../../lib/settings";
 import { fail, InvalidInput, isObject, oneOf, optText, slug, text } from "../catalog/validate";
@@ -30,6 +30,17 @@ export function parsePage(body: unknown, reserved: Set<string>, current?: string
     seo_title: optText(body.seo_title, "seo_title", 200),
     seo_description: optText(body.seo_description, "seo_description", 500),
   };
+}
+
+// A route may not claim a URL an existing page already has. Changing the pattern does not move the pages (see DESIGN.md).
+async function assertRoutesFreeOfPages(db: D1Database, routes: Record<string, string>): Promise<void> {
+  const { results } = await db.prepare("SELECT slug FROM pages").all<{ slug: string }>();
+  for (const [name, pattern] of Object.entries(routes)) {
+    if (name === "page") continue;
+    const matches = new RegExp(`^${pattern.replace(/:slug/g, "[^/]+")}$`);
+    const taken = results.find((p) => matches.test(routeUrl(routes.page, p.slug)));
+    if (taken) fail(`${name} would take the URL of page ${taken.slug}`);
+  }
 }
 
 const pages = new Hono<AppEnv>();
@@ -128,6 +139,7 @@ pages.put("/store", async (c) => {
   const store = parseStore(body.store);
   const routes = parseRoutes(body.routes ?? {});
   const hours = parseHours(body.hours ?? null);
+  await assertRoutesFreeOfPages(db, { ...DEFAULT_ROUTES, ...routes });
   await setSetting(db, "store", store);
   await setSetting(db, "routes", routes);
   await setSetting(db, "hours", hours);
