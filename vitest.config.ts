@@ -16,6 +16,7 @@ export default defineConfig({
           GOOGLE_CLIENT_SECRET: "test-client-secret",
           ADMIN_EMAILS: " Owner@Example.com, second@example.com ",
         },
+        r2Buckets: ["IMAGES"],
       },
     }),
   ],
