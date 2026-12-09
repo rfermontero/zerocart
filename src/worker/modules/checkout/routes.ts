@@ -3,6 +3,8 @@ import type { AppEnv, Env } from "../../env";
 import { getSetting } from "../../lib/settings";
 import { availability, type Component, componentsOf, decrementStock, type Part, shortVariants } from "../catalog/stock";
 import { renderInstructions, type ManualMethod } from "../payments/manual";
+import { invoiceHtml, PAGE_HEADERS } from "../invoices/html";
+import type { InvoiceRow } from "../invoices/issue";
 import { emitOrderEvent } from "../rules/emit";
 import { DEFAULT_OPTIONS, selectShippingRate, shippingCents, type CheckoutOptions, type ShippingRate } from "./settings";
 import { array, bool, fail, int, onInvalid, text } from "./validate";
@@ -236,6 +238,16 @@ checkout.get("/orders/:token", async (c) => {
   }
   const { id: _id, payment_method: _method, ...summary } = order;
   return c.json({ ...summary, items, instructions_html });
+});
+
+checkout.get("/orders/:token/invoice", async (c) => {
+  const token = c.req.param("token");
+  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) return c.json({ error: "not_found" }, 404);
+  const row = await c.env.DB
+    .prepare("SELECT i.series, i.number, i.issued_at, i.data FROM invoices i JOIN orders o ON o.id = i.order_id WHERE o.public_token = ?")
+    .bind(token)
+    .first<InvoiceRow>();
+  return row ? c.body(invoiceHtml(row), 200, PAGE_HEADERS) : c.json({ error: "not_found" }, 404);
 });
 
 export default checkout;

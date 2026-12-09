@@ -4,6 +4,7 @@ import { requireAdmin } from "../../lib/require-admin";
 import { setSetting } from "../../lib/settings";
 import { isObject } from "../catalog/validate";
 import { fail, onInvalid, text } from "../checkout/validate";
+import { invoiceHtml, PAGE_HEADERS } from "./html";
 import { InvoiceError, type InvoiceRow, type InvoiceSettings, invoiceNumber, invoiceSettings, issueInvoice } from "./issue";
 
 const invoices = new Hono<AppEnv>();
@@ -46,6 +47,14 @@ invoices.get("/order/:orderId{[0-9]+}", async (c) => {
 invoices.post("/order/:orderId{[0-9]+}", async (c) => {
   const row = await issueInvoice(c.env.DB, Number(c.req.param("orderId")));
   return row ? c.json(summary(row)) : c.json({ error: "not_found" }, 404);
+});
+
+invoices.get("/:id{[0-9]+}/html", async (c) => {
+  const row = await c.env.DB
+    .prepare("SELECT series, number, issued_at, data FROM invoices WHERE id = ?")
+    .bind(Number(c.req.param("id")))
+    .first<InvoiceRow>();
+  return row ? c.body(invoiceHtml(row), 200, PAGE_HEADERS) : c.json({ error: "not_found" }, 404);
 });
 
 export default invoices;
