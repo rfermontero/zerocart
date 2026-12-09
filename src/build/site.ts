@@ -71,7 +71,6 @@ const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").
 
 function targetsOf(site: Site): Target[] {
   const { routes } = site;
-  const base = { store: site.store, settings: site.settings, menus: site.menus, home_sections: site.home_sections };
   return [
     { url: "/", template: "index", ctx: {}, sitemap: true },
     { url: routes.products, template: "products", ctx: {}, sitemap: true },
@@ -79,11 +78,11 @@ function targetsOf(site: Site): Target[] {
     { url: routes.checkout, template: "checkout", ctx: { checkout_status: null }, sitemap: false },
     { url: routes.checkout_success, template: "checkout", ctx: { checkout_status: "success" }, sitemap: false },
     { url: routes.checkout_cancel, template: "checkout", ctx: { checkout_status: "cancel" }, sitemap: false },
-    ...site.products.map((product) => ({ url: product.url, template: "product", ctx: { ...base, product }, sitemap: true })),
-    ...site.categories.map((category) => ({ url: category.url, template: "category", ctx: { ...base, category }, sitemap: true })),
-    ...site.pages.map((page) => ({ url: page.url, template: page.template ? `page.${page.template}` : "page", ctx: { ...base, page }, sitemap: true })),
+    ...site.products.map((product) => ({ url: product.url, template: "product", ctx: { product }, sitemap: true })),
+    ...site.categories.map((category) => ({ url: category.url, template: "category", ctx: { category }, sitemap: true })),
+    ...site.pages.map((page) => ({ url: page.url, template: page.template ? `page.${page.template}` : "page", ctx: { page }, sitemap: true })),
     { url: "/404.html", template: "404", ctx: {}, sitemap: false },
-  ].map((t) => ({ ...t, ctx: { ...base, products: site.products, categories: site.categories, pages: site.pages, routes, ...t.ctx } }));
+  ];
 }
 
 async function readTheme(themeDir: string): Promise<{ schema: ThemeSchema; budget: { page_js_kb: number; page_total_kb: number } }> {
@@ -127,7 +126,7 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(schema),
     });
-    exp = await (await request(source, "/api/build/export")).json();
+    exp = (await (await request(source, "/api/build/export")).json()) as ExportData;
     fetchImage = async (m) => new Uint8Array(await (await request(source, `/api/build/export/images/${m.id}/${m.kind}`)).arrayBuffer());
   } else {
     const dataFile = resolve(opts.data!);
@@ -160,7 +159,18 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   for (const target of targetsOf(site)) {
     if (seen.has(target.url)) throw new Error(`two pages share the route ${target.url}`);
     seen.add(target.url);
-    const ctx = { ...target.ctx, request: { path: target.url } };
+    const ctx = {
+      store: site.store,
+      settings: site.settings,
+      menus: site.menus,
+      home_sections: site.home_sections,
+      routes: site.routes,
+      products: site.products,
+      categories: site.categories,
+      pages: site.pages,
+      ...target.ctx,
+      request: { path: target.url },
+    };
     const content = await engine.renderFile(`templates/${target.template}`, ctx);
     const html = await engine.renderFile("templates/layout", { ...ctx, content_for_layout: content });
 
@@ -168,8 +178,7 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, html);
 
-    const hashes = inlineScripts(html).map((body) => body);
-    pageRules.push(`${headerPath(target.url)}\n  Content-Security-Policy: ${contentSecurityPolicy(hashes)}`);
+    pageRules.push(`${headerPath(target.url)}\n  Content-Security-Policy: ${contentSecurityPolicy(inlineScripts(html))}`);
     if (target.sitemap && base) sitemap.push(`<url><loc>${xml(base + target.url)}</loc></url>`);
     checkBudget(target.url, html, outDir, theme.budget, warnings);
   }

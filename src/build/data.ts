@@ -113,14 +113,14 @@ export function prepare(exp: ExportData, schema: ThemeSchema): Site {
   }
 
   const media: MediaFile[] = [];
-  const filesByImage = new Map<number, ExportData["image_files"]>();
+  const filesByImage = new Map<number, ImageFile[]>();
   for (const f of exp.image_files) {
     if (!/^[a-z0-9]+$/.test(f.kind) || !/^[0-9a-f]{64}$/.test(f.sha256) || !/^image\/[a-z0-9.+-]+$/.test(f.mime)) {
       throw new Error(`image ${f.image_id} has an invalid file record (${f.kind})`);
     }
     const url = `/media/${f.sha256.slice(0, 12)}/${f.image_id}-${f.kind}.${extOf(f.mime)}`;
     media.push({ id: f.image_id, kind: f.kind, sha256: f.sha256, url });
-    filesByImage.set(f.image_id, [...(filesByImage.get(f.image_id) ?? []), { ...f, url }]);
+    filesByImage.set(f.image_id, [...(filesByImage.get(f.image_id) ?? []), { kind: f.kind, mime: f.mime, width: f.width, height: f.height, url }]);
   }
 
   const variantsByProduct = Map.groupBy(exp.variants, (v) => v.product_id);
@@ -144,7 +144,7 @@ export function prepare(exp: ExportData, schema: ThemeSchema): Site {
       images: (imagesByProduct.get(p.id) ?? []).map((i) => ({
         id: i.id,
         alt: i.alt,
-        files: (filesByImage.get(i.id) ?? []).map((f) => ({ kind: f.kind, mime: f.mime, width: f.width, height: f.height, url: f.url })),
+        files: filesByImage.get(i.id) ?? [],
       })),
       categories: [],
     };

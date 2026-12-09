@@ -59,12 +59,6 @@ build.get("/export", buildToken, async (c) => {
     c.env.DB.prepare("SELECT from_path, to_path FROM redirects ORDER BY from_path"),
   ]);
   const rows = <T>(result: { results: unknown[] }) => result.results as T[];
-  const parseJson = <T extends { custom?: string; options?: string }>(rowsIn: T[]) =>
-    rowsIn.map((r) => ({
-      ...r,
-      ...(r.custom !== undefined && { custom: JSON.parse(r.custom) }),
-      ...(r.options !== undefined && { options: JSON.parse(r.options) }),
-    }));
   const payload = {
     settings: Object.fromEntries(
       rows<{ key: string; value: string }>(settings)
@@ -73,8 +67,8 @@ build.get("/export", buildToken, async (c) => {
     ),
     categories: rows(categories),
     product_categories: rows(productCategories),
-    products: parseJson(rows(products)),
-    variants: parseJson(rows(variants)),
+    products: rows<{ custom: string }>(products).map((p) => ({ ...p, custom: JSON.parse(p.custom) })),
+    variants: rows<{ options: string }>(variants).map((v) => ({ ...v, options: JSON.parse(v.options) })),
     images: rows(images),
     image_files: rows(imageFiles),
     pages: rows(pages),

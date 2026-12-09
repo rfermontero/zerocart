@@ -38,7 +38,7 @@ export function createEngine({ themeDir, assets, currency }: EngineOptions): Liq
     parse(token) {
       this.value = new Value(token.args, this.liquid);
     },
-    *render(ctx, emitter) {
+    *render(ctx, emitter): Generator<unknown, void, string> {
       const name = yield this.value.value(ctx, false);
       emitter.write(yield engine.renderFile(`sections/${name}`, ctx.getAll()));
     },
@@ -50,7 +50,7 @@ export function createEngine({ themeDir, assets, currency }: EngineOptions): Liq
       if (!match) throw new Error(`svg tag takes a quoted name, got ${token.args}`);
       this.name = match[2];
     },
-    *render(_ctx, emitter) {
+    *render(_ctx, emitter): Generator<unknown, void, string> {
       emitter.write(readFileSync(join(themeDir, "assets", "svg", `${this.name}.svg`), "utf8"));
     },
   });
