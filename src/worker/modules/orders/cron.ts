@@ -1,11 +1,10 @@
 import type { Env } from "../../env";
-import { cancelOrder } from "./cancel";
+import { cancelOrders } from "./cancel";
 
+// Keeps each run to one SELECT and one batch, well inside the 50 queries per invocation limit.
 export async function runOrderCron(env: Env, ctx: Pick<ExecutionContext, "waitUntil">): Promise<void> {
-  const { results } = await env.DB.prepare(
-    "SELECT id FROM orders WHERE status = 'awaiting_payment' AND expires_at < ? LIMIT 50",
-  )
+  const { results } = await env.DB.prepare("SELECT id FROM orders WHERE status = 'awaiting_payment' AND expires_at < ? LIMIT 20")
     .bind(Date.now())
     .all<{ id: number }>();
-  for (const { id } of results) await cancelOrder(env, ctx, id, ["awaiting_payment"]);
+  await cancelOrders(env, ctx, results.map((r) => r.id), ["awaiting_payment"]);
 }

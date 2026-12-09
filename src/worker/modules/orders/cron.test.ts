@@ -38,10 +38,29 @@ describe("runOrderCron", () => {
     expect(await stock(1)).toBe(3);
   });
 
-  it("processes at most 50 orders per run", async () => {
-    for (let i = 0; i < 52; i++) await makeOrder({ expiresAt: past() });
+  it("processes at most 20 orders per run", async () => {
+    for (let i = 0; i < 22; i++) await makeOrder({ expiresAt: past() });
     await runOrderCron(env, ctx);
     const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'cancelled'").first<{ n: number }>())!;
-    expect(n).toBe(50);
+    expect(n).toBe(20);
+  });
+
+  it("restores stock for several expired orders that share a variant", async () => {
+    await makeOrder({ expiresAt: past(), lines: [{ variantId: 1, qty: 1 }] });
+    await makeOrder({ expiresAt: past(), lines: [{ variantId: 1, qty: 2 }] });
+    await runOrderCron(env, ctx);
+    expect(await stock(1)).toBe(6);
+  });
+
+  it("emits order.cancelled per cancelled order through waitUntil, without letting one failure stop the run", async () => {
+    const waits: Promise<unknown>[] = [];
+    const recording = { waitUntil: (p: Promise<unknown>) => waits.push(p) };
+    const a = await makeOrder({ expiresAt: past() });
+    const b = await makeOrder({ expiresAt: past() });
+    await runOrderCron(env, recording);
+    expect(waits).toHaveLength(2);
+    await expect(Promise.allSettled(waits)).resolves.toEqual([{ status: "fulfilled", value: undefined }, { status: "fulfilled", value: undefined }]);
+    expect(await status(a.id)).toBe("cancelled");
+    expect(await status(b.id)).toBe("cancelled");
   });
 });

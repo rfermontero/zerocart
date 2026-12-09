@@ -3,7 +3,7 @@ import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
 import { fail, int, onInvalid, text } from "../checkout/validate";
 import { emitOrderEvent, type OrderEvent } from "../rules/emit";
-import { cancelOrder } from "./cancel";
+import { cancelOrders } from "./cancel";
 
 const STATUSES = ["pending", "awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review"];
 
@@ -77,7 +77,8 @@ orders.post("/:id/mark-shipped", async (c) => {
 
 orders.post("/:id/cancel", async (c) => {
   const id = idParam(c);
-  return (await cancelOrder(c.env, c.executionCtx, id, ["awaiting_payment", "paid"])) ? c.json({ ok: true, id }) : rejected(c, id);
+  const cancelled = await cancelOrders(c.env, c.executionCtx, [id], ["awaiting_payment", "paid"]);
+  return cancelled.length ? c.json({ ok: true, id }) : rejected(c, id);
 });
 
 export default orders;
