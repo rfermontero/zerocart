@@ -1,7 +1,15 @@
 import { env } from "cloudflare:test";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { createSession, destroySession, hashToken, setSessionCookie, SESSION_COOKIE } from "./session";
+import {
+  clearSessionCookie,
+  createSession,
+  destroySession,
+  hashToken,
+  purgeExpiredSessions,
+  setSessionCookie,
+  SESSION_COOKIE,
+} from "./session";
 
 const admin = "owner@example.com";
 const addAdmin = () =>
@@ -37,6 +45,33 @@ describe("destroySession", () => {
   });
 });
 
+describe("purgeExpiredSessions", () => {
+  it("deletes expired sessions and keeps valid ones", async () => {
+    await addAdmin();
+    const expired = await createSession(env.DB, admin);
+    const valid = await createSession(env.DB, admin);
+    await env.DB.prepare("UPDATE sessions SET expires_at = 0 WHERE token_hash = ?").bind(await hashToken(expired)).run();
+    await purgeExpiredSessions(env.DB);
+    const { results } = await env.DB.prepare("SELECT token_hash FROM sessions").all<{ token_hash: string }>();
+    expect(results.map((r) => r.token_hash)).toEqual([await hashToken(valid)]);
+  });
+});
+
+describe("clearSessionCookie", () => {
+  it("expires the __Host- session cookie", async () => {
+    const app = new Hono();
+    app.get("/", (c) => {
+      clearSessionCookie(c);
+      return c.text("ok");
+    });
+    const header = (await app.request("/")).headers.get("set-cookie") ?? "";
+    expect(header).toContain("__Host-zc_session=;");
+    expect(header).toContain("Max-Age=0");
+    expect(header).toContain("Secure");
+    expect(header).toContain("Path=/");
+  });
+});
+
 describe("setSessionCookie", () => {
   it("sets the cookie with HttpOnly; Secure; SameSite=Strict; Path=/", async () => {
     const app = new Hono();
@@ -46,7 +81,8 @@ describe("setSessionCookie", () => {
     });
     const res = await app.request("/");
     const header = res.headers.get("set-cookie") ?? "";
-    expect(header).toContain(`${SESSION_COOKIE}=abc`);
+    expect(header).toContain("__Host-zc_session=abc");
+    expect(SESSION_COOKIE).toBe("__Host-zc_session");
     expect(header).toContain("HttpOnly");
     expect(header).toContain("Secure");
     expect(header).toContain("SameSite=Strict");
