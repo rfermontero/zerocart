@@ -58,6 +58,7 @@ async function checkout(form: HTMLFormElement) {
   const res = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => null);
   if (res.ok) cart.clear();
+  if (res.ok && data?.redirect_url) location.assign(data.redirect_url);
   return { ok: res.ok, status: res.status, data };
 }
 
