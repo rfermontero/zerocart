@@ -1,0 +1,5 @@
+<h1>{{ product.name }}</h1>
+<p>{{ product.description }}</p>
+<p class="price">{{ product.price_cents | money }}</p>
+<p>{{ product.custom.material }}</p>
+{% for image in product.images %}<img src="{{ image | image_url: 960 }}" srcset="{{ image | image_srcset }}" alt="{{ image.alt }}">{% endfor %}
