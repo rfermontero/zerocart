@@ -15,8 +15,9 @@ export async function availability(db: D1Database, ids: number[]): Promise<Map<n
   const { results } = await db
     .prepare(
       `SELECT v.id, v.stock,
-         (SELECT MIN(c.stock / bi.quantity) FROM bundle_items bi JOIN variants c ON c.id = bi.component_variant_id
-          WHERE bi.bundle_variant_id = v.id AND c.stock IS NOT NULL) AS parts
+         (SELECT MIN(CASE WHEN cp.status <> 'active' THEN 0 WHEN c.stock IS NULL THEN NULL ELSE c.stock / bi.quantity END)
+          FROM bundle_items bi JOIN variants c ON c.id = bi.component_variant_id JOIN products cp ON cp.id = c.product_id
+          WHERE bi.bundle_variant_id = v.id) AS parts
        FROM variants v JOIN products p ON p.id = v.product_id
        WHERE p.status = 'active' AND v.id IN (SELECT value FROM json_each(?))`,
     )

@@ -114,3 +114,10 @@ describe("POST /api/checkout with bundles", () => {
     expect(await res.json()).toEqual({ error: "unavailable", variant_ids: [10] });
   });
 });
+
+describe("availability with inactive components", () => {
+  it("reports 0 for a bundle whose component product is not active", async () => {
+    await env.DB.prepare("UPDATE products SET status = 'draft' WHERE id = 2").run();
+    expect(await (await call("/api/checkout/stock?ids=7")).json()).toEqual({ 7: 0 });
+  });
+});
