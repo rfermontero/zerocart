@@ -38,11 +38,11 @@ describe("runOrderCron", () => {
     expect(await stock(1)).toBe(3);
   });
 
-  it("processes at most 20 orders per run", async () => {
-    for (let i = 0; i < 22; i++) await makeOrder({ expiresAt: past() });
+  it("processes at most 10 orders per run", async () => {
+    for (let i = 0; i < 12; i++) await makeOrder({ expiresAt: past() });
     await runOrderCron(env, ctx);
     const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'cancelled'").first<{ n: number }>())!;
-    expect(n).toBe(20);
+    expect(n).toBe(10);
   });
 
   it("restores stock for several expired orders that share a variant", async () => {
