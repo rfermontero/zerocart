@@ -8,7 +8,8 @@ import { call } from "../checkout/fixtures";
 import { insertRule } from "../rules/fixtures";
 
 const SECRET = "whsec_test_secret";
-const insecureEnv = env;
+// No Queues binding: rule actions run inline under the test fetch mocks instead of on a real queue consumer.
+const insecureEnv = { ...env, ACTIONS: undefined } as typeof env;
 const row = <T>(sql: string) => env.DB.prepare(sql).first<T>();
 const stock = async (id: number) => (await row<{ stock: number | null }>(`SELECT stock FROM variants WHERE id = ${id}`))!.stock;
 const orderRow = (id: number) => row<{ status: string; total_cents: number; stripe_payment_intent: string | null; email: string; customer_name: string; phone: string; shipping: string }>(
