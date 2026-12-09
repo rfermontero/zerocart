@@ -79,6 +79,6 @@ describe("zerocart build", () => {
   });
 
   it("rejects unknown commands", async () => {
-    expect(await main(["dev"], {})).toBe(1);
+    expect(await main(["deploy"], {})).toBe(1);
   });
 });

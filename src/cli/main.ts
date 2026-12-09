@@ -35,7 +35,9 @@ export async function main(argv: string[], env: Record<string, string | undefine
   const { positionals, values } = parsed;
   const [command, ...rest] = positionals;
   if (command === "new-theme" && rest.length === 1) return newTheme(rest[0], packageDir);
-  if (command === "dev" && rest.length === 0) return dev({ themeDir: resolve(values.theme ?? "theme"), packageDir, env });
+  if (command === "dev" && rest.length === 0) {
+    return dev({ themeDir: resolve(values.theme ?? "theme"), env, build: (argv, buildEnv) => main(argv, buildEnv, packageDir) });
+  }
   if (command === "seed" && rest.length === 0) return seed();
   if (command !== "build" || rest.length > 0) {
     console.error(USAGE);
