@@ -1,0 +1,211 @@
+import { createHash } from "node:crypto";
+import { existsSync, statSync } from "node:fs";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, parse, resolve, sep } from "node:path";
+import { buildAssets } from "./assets";
+import { prepare, type ExportData, type MediaFile, type Site } from "./data";
+import { createEngine } from "./liquid";
+import { parseSchema, type ThemeSchema } from "./theme-schema";
+
+export interface Source {
+  url: string;
+  token: string;
+}
+
+export interface BuildOptions {
+  themeDir: string;
+  outDir: string;
+  publicDir?: string;
+  source?: Source;
+  // Offline export file; images are read from an images/ folder next to it.
+  data?: string;
+}
+
+export interface BuildReport {
+  pages: number;
+  assets: number;
+  media: number;
+  warnings: string[];
+}
+
+interface Target {
+  url: string;
+  template: string;
+  ctx: Record<string, unknown>;
+  sitemap: boolean;
+}
+
+const hashOf = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
+const INLINE_SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+
+// Every inline script needs a hash in the page's CSP; data blocks get one too, which is harmless.
+export function inlineScripts(html: string): string[] {
+  return [...html.matchAll(INLINE_SCRIPT)].filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs)).map(([, , body]) => body);
+}
+
+export function contentSecurityPolicy(scripts: string[]): string {
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...scripts.map(hashOf), "https://challenges.cloudflare.com"].join(" "),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-src https://challenges.cloudflare.com",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join("; ");
+}
+
+// Clean URLs: /products/x → products/x/index.html; .html URLs are files as they are.
+function fileOf(url: string): string {
+  const file = url.endsWith(".html") ? url.slice(1) : url === "/" ? "index.html" : `${url.slice(1).replace(/\/$/, "")}/index.html`;
+  if (file.split("/").includes("..")) throw new Error(`invalid route ${url}`);
+  return file;
+}
+
+const headerPath = (url: string) => (url.endsWith("/") || url.endsWith(".html") ? url : `${url}/`);
+const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function targetsOf(site: Site): Target[] {
+  const { routes } = site;
+  const base = { store: site.store, settings: site.settings, menus: site.menus, home_sections: site.home_sections };
+  return [
+    { url: "/", template: "index", ctx: {}, sitemap: true },
+    { url: routes.products, template: "products", ctx: {}, sitemap: true },
+    { url: routes.cart, template: "cart", ctx: {}, sitemap: false },
+    { url: routes.checkout, template: "checkout", ctx: { checkout_status: null }, sitemap: false },
+    { url: routes.checkout_success, template: "checkout", ctx: { checkout_status: "success" }, sitemap: false },
+    { url: routes.checkout_cancel, template: "checkout", ctx: { checkout_status: "cancel" }, sitemap: false },
+    ...site.products.map((product) => ({ url: product.url, template: "product", ctx: { ...base, product }, sitemap: true })),
+    ...site.categories.map((category) => ({ url: category.url, template: "category", ctx: { ...base, category }, sitemap: true })),
+    ...site.pages.map((page) => ({ url: page.url, template: page.template ? `page.${page.template}` : "page", ctx: { ...base, page }, sitemap: true })),
+    { url: "/404.html", template: "404", ctx: {}, sitemap: false },
+  ].map((t) => ({ ...t, ctx: { ...base, products: site.products, categories: site.categories, pages: site.pages, routes, ...t.ctx } }));
+}
+
+async function readTheme(themeDir: string): Promise<{ schema: ThemeSchema; budget: { page_js_kb: number; page_total_kb: number } }> {
+  const path = join(themeDir, "theme.json");
+  if (!existsSync(path)) throw new Error(`theme.json not found in ${themeDir}`);
+  const raw = JSON.parse(await readFile(path, "utf8"));
+  return { schema: parseSchema(raw), budget: { page_js_kb: 200, page_total_kb: 1024, ...raw.budget } };
+}
+
+async function request(source: Source, path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(`${source.url}${path}`, { ...init, headers: { authorization: `Bearer ${source.token}`, ...init.headers } });
+  if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path} failed: ${res.status}`);
+  return res;
+}
+
+async function prepareOut(outDir: string, protectedDirs: string[]): Promise<void> {
+  const out = resolve(outDir);
+  if (out === parse(out).root || out === homedir() || [process.cwd(), ...protectedDirs].some((d) => d === out || d.startsWith(out + sep))) {
+    throw new Error(`refusing to build into ${outDir}`);
+  }
+  await mkdir(out, { recursive: true });
+  for (const entry of await readdir(out)) {
+    if (entry !== "admin") await rm(join(out, entry), { recursive: true, force: true });
+  }
+}
+
+export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
+  if (!opts.source && !opts.data) throw new Error("pass a source URL or an export file (--data)");
+  const warnings: string[] = [];
+  const theme = await readTheme(opts.themeDir);
+  const outDir = resolve(opts.outDir);
+  const publicDir = resolve(opts.publicDir ?? "public");
+
+  let exp: ExportData;
+  let fetchImage: (m: MediaFile) => Promise<Uint8Array>;
+  if (opts.source) {
+    const source = opts.source;
+    const schema = { settings: theme.schema.settings, sections: theme.schema.sections, product_fields: theme.schema.product_fields };
+    await request(source, "/api/build/theme-schema", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(schema),
+    });
+    exp = await (await request(source, "/api/build/export")).json();
+    fetchImage = async (m) => new Uint8Array(await (await request(source, `/api/build/export/images/${m.id}/${m.kind}`)).arrayBuffer());
+  } else {
+    const dataFile = resolve(opts.data!);
+    exp = JSON.parse(await readFile(dataFile, "utf8"));
+    fetchImage = (m) => readFile(join(dirname(dataFile), "images", `${m.id}-${m.kind}`));
+  }
+  const site = prepare(exp, theme.schema);
+
+  await prepareOut(outDir, [resolve(opts.themeDir), publicDir]);
+  const publicHeaders = existsSync(join(publicDir, "_headers")) ? await readFile(join(publicDir, "_headers"), "utf8") : "";
+  if (existsSync(publicDir)) await cp(publicDir, outDir, { recursive: true, filter: (src) => src !== join(publicDir, "_headers") });
+
+  const assets = await buildAssets(opts.themeDir, outDir);
+  for (let i = 0; i < site.media.length; i += 8) {
+    await Promise.all(
+      site.media.slice(i, i + 8).map(async (m) => {
+        const bytes = await fetchImage(m);
+        if (createHash("sha256").update(bytes).digest("hex") !== m.sha256) throw new Error(`image ${m.id} ${m.kind}: checksum mismatch`);
+        await mkdir(dirname(join(outDir, m.url)), { recursive: true });
+        await writeFile(join(outDir, m.url), bytes);
+      }),
+    );
+  }
+
+  const engine = createEngine({ themeDir: opts.themeDir, assets, currency: site.store.currency });
+  const base = site.store.url?.replace(/\/$/, "");
+  const seen = new Set<string>();
+  const pageRules: string[] = [];
+  const sitemap: string[] = [];
+  for (const target of targetsOf(site)) {
+    if (seen.has(target.url)) throw new Error(`two pages share the route ${target.url}`);
+    seen.add(target.url);
+    const ctx = { ...target.ctx, request: { path: target.url } };
+    const content = await engine.renderFile(`templates/${target.template}`, ctx);
+    const html = await engine.renderFile("templates/layout", { ...ctx, content_for_layout: content });
+
+    const file = join(outDir, fileOf(target.url));
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, html);
+
+    const hashes = inlineScripts(html).map((body) => body);
+    pageRules.push(`${headerPath(target.url)}\n  Content-Security-Policy: ${contentSecurityPolicy(hashes)}`);
+    if (target.sitemap && base) sitemap.push(`<url><loc>${xml(base + target.url)}</loc></url>`);
+    checkBudget(target.url, html, outDir, theme.budget, warnings);
+  }
+
+  if (base) {
+    await writeFile(join(outDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemap.join("\n")}\n</urlset>\n`);
+  } else {
+    warnings.push("store.url is not set: no sitemap.xml");
+  }
+  await writeFile(
+    join(outDir, "robots.txt"),
+    `User-agent: *\nDisallow: /admin/\n${base ? `Sitemap: ${base}/sitemap.xml\n` : ""}`,
+  );
+
+  const redirects = site.redirects.filter(({ from, to }) => {
+    const valid = from.startsWith("/") && (to.startsWith("/") || to.startsWith("https://")) && !/\s/.test(from + to);
+    if (!valid) warnings.push(`skipped invalid redirect ${from} → ${to}`);
+    return valid;
+  });
+  await writeFile(join(outDir, "_redirects"), redirects.map((r) => `${r.from} ${r.to} 301\n`).join(""));
+  const immutable = "  Cache-Control: public, max-age=31536000, immutable";
+  await writeFile(
+    join(outDir, "_headers"),
+    [publicHeaders.trimEnd(), ...pageRules, `/assets/*\n${immutable}`, `/media/*\n${immutable}`].filter(Boolean).join("\n\n") + "\n",
+  );
+
+  return { pages: seen.size, assets: assets.size, media: site.media.length, warnings };
+}
+
+// Warns (never fails) when a page is over the theme's budget. Counts the page and the assets it references.
+function checkBudget(url: string, html: string, outDir: string, budget: { page_js_kb: number; page_total_kb: number }, warnings: string[]): void {
+  const refs = [...new Set(html.match(/\/(?:assets|media)\/[^\s,"'<>)]+/g) ?? [])];
+  const size = (ref: string) => (existsSync(join(outDir, ref)) ? statSync(join(outDir, ref)).size : 0);
+  const inlineJs = inlineScripts(html).reduce((sum, body) => sum + Buffer.byteLength(body), 0);
+  const js = inlineJs + refs.filter((r) => r.endsWith(".js")).reduce((sum, r) => sum + size(r), 0);
+  const total = Buffer.byteLength(html) + refs.reduce((sum, r) => sum + size(r), 0);
+  if (js > budget.page_js_kb * 1024) warnings.push(`${url}: JavaScript is ${(js / 1024).toFixed(0)} KB, budget ${budget.page_js_kb} KB`);
+  if (total > budget.page_total_kb * 1024) warnings.push(`${url}: page weighs ${(total / 1024).toFixed(0)} KB, budget ${budget.page_total_kb} KB`);
+}
