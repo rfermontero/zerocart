@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
+import { movedRedirect, currentRoutes, routeUrl } from "../pages/urls";
 import { listProducts, parseProduct, productFieldSchema, readProduct, saveProduct } from "./products";
 import { type FileMeta, sniffMime, storageFor } from "./storage";
 import { fail, int, InvalidInput, isObject, optText, slug, text } from "./validate";
@@ -65,14 +66,23 @@ catalog.post("/categories", async (c) => {
 });
 
 catalog.put("/categories/:id{[0-9]+}", async (c) => {
+  const db = c.env.DB;
   const id = Number(c.req.param("id"));
-  const input = await categoryInput(c.env.DB, await c.req.json<unknown>(), id);
-  const row = await c.env.DB
-    .prepare(
-      `UPDATE categories SET slug = ?, name = ?, description = ?, parent_id = ?, position = ?, seo_title = ?, seo_description = ? WHERE id = ? RETURNING ${CATEGORY_COLUMNS}`,
-    )
-    .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description, id)
-    .first();
+  const input = await categoryInput(db, await c.req.json<unknown>(), id);
+  const old = await db.prepare("SELECT slug FROM categories WHERE id = ?").bind(id).first<{ slug: string }>();
+  const stmts: D1PreparedStatement[] = [];
+  if (old && old.slug !== input.slug) {
+    const { category } = await currentRoutes(db);
+    stmts.push(movedRedirect(db, routeUrl(category, old.slug), routeUrl(category, input.slug)));
+  }
+  stmts.push(
+    db
+      .prepare(
+        `UPDATE categories SET slug = ?, name = ?, description = ?, parent_id = ?, position = ?, seo_title = ?, seo_description = ? WHERE id = ? RETURNING ${CATEGORY_COLUMNS}`,
+      )
+      .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description, id),
+  );
+  const row = (await db.batch(stmts)).at(-1)!.results[0];
   return row ? c.json(row) : c.json({ error: "not found" }, 404);
 });
 
@@ -99,9 +109,17 @@ catalog.get("/products/:id{[0-9]+}", async (c) => {
 });
 
 catalog.put("/products/:id{[0-9]+}", async (c) => {
+  const db = c.env.DB;
   const id = Number(c.req.param("id"));
-  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(c.env.DB));
-  if ((await saveProduct(c.env.DB, id, input)) === null) return c.json({ error: "not found" }, 404);
+  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(db));
+  const old = await db.prepare("SELECT slug, status FROM products WHERE id = ?").bind(id).first<{ slug: string; status: string }>();
+  // Only a live product has a URL to keep working.
+  const extra: D1PreparedStatement[] = [];
+  if (old?.status === "active" && old.slug !== input.slug) {
+    const routes = await currentRoutes(db);
+    extra.push(movedRedirect(db, routeUrl(routes.product, old.slug), routeUrl(routes.product, input.slug)));
+  }
+  if ((await saveProduct(db, id, input, extra)) === null) return c.json({ error: "not found" }, 404);
   return c.json(await readProduct(c.env.DB, id));
 });
 

@@ -324,3 +324,26 @@ describe("custom product fields", () => {
     expect(await json(await call("GET", "/product-fields"))).toEqual([]);
   });
 });
+
+describe("slug changes leave a 301 behind", () => {
+  const redirects = async () => (await env.DB.prepare("SELECT from_path, to_path, source FROM redirects ORDER BY from_path").all()).results;
+
+  it("moves an active product's URL", async () => {
+    const created = await json(await call("POST", "/products", product()));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta" }));
+    expect(await redirects()).toEqual([{ from_path: "/products/tee", to_path: "/products/camiseta", source: "auto" }]);
+  });
+
+  it("moves a category's URL", async () => {
+    const created = await json(await call("POST", "/categories", category()));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }));
+    expect(await redirects()).toEqual([{ from_path: "/categories/shirts", to_path: "/categories/ropa", source: "auto" }]);
+  });
+
+  it("writes nothing for an archived product, or when the slug stays", async () => {
+    const created = await json(await call("POST", "/products", product({ status: "archived" })));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta", status: "archived" }));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta", status: "archived", name: "Nueva" }));
+    expect(await redirects()).toEqual([]);
+  });
+});
