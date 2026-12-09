@@ -310,3 +310,41 @@ describe("moves never form loops, chains or overwrite manual redirects", () => {
     expect(await redirects()).toEqual([{ from_path: "/aviso", to_path: "/cart", source: "manual" }]);
   });
 });
+
+describe("manual redirects never shadow a live URL", () => {
+  it.each([
+    ["a redirect to itself", "/x", "/x"],
+    ["a published page", "/aviso", "/cart"],
+    ["an active product", "/products/tee", "/cart"],
+    ["a category", "/categories/ropa", "/cart"],
+    ["a fixed route", "/cart", "/checkout"],
+  ])("refuses %s as the source", async (_, from, to) => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO pages (slug, title, body_md, status, updated_at) VALUES ('aviso', 'Aviso', '', 'published', 1)"),
+      env.DB.prepare("INSERT INTO products (slug, name, status, kind, vat_rate_bp, custom, created_at, updated_at) VALUES ('tee', 'Tee', 'active', 'simple', 2100, '{}', 1, 1)"),
+      env.DB.prepare("INSERT INTO categories (slug, name, position) VALUES ('ropa', 'Ropa', 0)"),
+    ]);
+    expect((await call("POST", "/redirects", { from, to })).status).toBe(422);
+  });
+
+  it("allows a source that only a draft page uses", async () => {
+    await call("POST", "/", page({ slug: "borrador", status: "draft" }));
+    expect((await call("POST", "/redirects", { from: "/borrador", to: "/cart" })).status).toBe(201);
+  });
+});
+
+describe("seed-legal skips slugs that are reserved or redirected", () => {
+  it("skips a slug that a configured route now uses", async () => {
+    await setSetting(env.DB, "routes", { products: "/aviso-legal" });
+    const result = await json(await call("POST", "/seed-legal"));
+    expect(result.skipped).toContain("aviso-legal");
+    expect(result.created).not.toContain("aviso-legal");
+  });
+
+  it("skips a slug whose URL already redirects", async () => {
+    await call("POST", "/redirects", { from: "/politica-de-cookies", to: "/cart" });
+    const result = await json(await call("POST", "/seed-legal"));
+    expect(result.skipped).toContain("politica-de-cookies");
+    expect(result.created).not.toContain("politica-de-cookies");
+  });
+});

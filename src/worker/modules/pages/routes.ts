@@ -87,12 +87,15 @@ pages.put("/:id{[0-9]+}", async (c) => {
 pages.post("/seed-legal", async (c) => {
   const db = c.env.DB;
   const store = await getSetting<Record<string, unknown>>(db, "store", {});
-  const existing = new Set((await db.prepare("SELECT slug FROM pages").all<{ slug: string }>()).results.map((r) => r.slug));
+  const routes = await currentRoutes(db);
+  const reserved = reservedSlugs(routes);
+  const taken = new Set((await db.prepare("SELECT slug FROM pages").all<{ slug: string }>()).results.map((r) => r.slug));
+  const redirected = new Set((await db.prepare("SELECT from_path FROM redirects").all<{ from_path: string }>()).results.map((r) => r.from_path));
   const created: string[] = [];
   const skipped: string[] = [];
   const stmts: D1PreparedStatement[] = [];
   for (const page of LEGAL_PAGES) {
-    if (existing.has(page.slug)) {
+    if (taken.has(page.slug) || reserved.has(page.slug) || redirected.has(routeUrl(routes.page, page.slug))) {
       skipped.push(page.slug);
       continue;
     }
