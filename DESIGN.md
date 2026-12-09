@@ -216,7 +216,8 @@ CREATE TABLE redirects  (from_path TEXT PRIMARY KEY, to_path TEXT NOT NULL,
                          source TEXT NOT NULL CHECK (source IN ('auto','manual')), created_at INTEGER NOT NULL);
 
 CREATE TABLE orders     (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE,
-                         stripe_session_id TEXT UNIQUE,                               -- NULL for manual payments stripe_payment_intent TEXT,
+                         stripe_session_id TEXT UNIQUE,                               -- NULL for manual payments
+                         stripe_payment_intent TEXT,
                          status TEXT NOT NULL CHECK (status IN ('pending','awaiting_payment','paid','shipped','cancelled','refunded','needs_review')),
                          payment_method TEXT NOT NULL,                               -- 'stripe' | manual method id
                          stock_reserved INTEGER NOT NULL DEFAULT 0,                  -- 1 once stock has been decremented
