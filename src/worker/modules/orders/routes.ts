@@ -3,6 +3,7 @@ import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
 import { fail, int, onInvalid, text } from "../checkout/validate";
 import { emitOrderEvent, type OrderEvent } from "../rules/emit";
+import { invoiceSettings, issueInvoice } from "../invoices/issue";
 import { cancelOrders } from "./cancel";
 
 const STATUSES = ["pending", "awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review"];
@@ -59,9 +60,12 @@ async function applied(c: Context<AppEnv>, id: number, changes: number, event: O
 
 orders.post("/:id/mark-paid", async (c) => {
   const id = idParam(c);
+  // Checked first: a paid order must always have its invoice, so the status never changes without the settings to issue it.
+  if (!(await invoiceSettings(c.env.DB))) return c.json({ error: "invoice_settings_missing" }, 409);
   const r = await c.env.DB.prepare("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'awaiting_payment'")
     .bind(Date.now(), id)
     .run();
+  if (r.meta.changes) await issueInvoice(c.env.DB, id);
   return applied(c, id, r.meta.changes, "order.paid");
 });
 
