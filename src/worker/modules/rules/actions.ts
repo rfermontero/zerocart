@@ -97,6 +97,14 @@ async function sendResend(env: Env, msg: Mail & { to: string[] }): Promise<void>
   if (!res.ok) throw new Error(`resend responded ${res.status}`);
 }
 
+function storeOrigin(storeUrl: string): string {
+  try {
+    return new URL(storeUrl).origin;
+  } catch {
+    throw new PermanentError("store.url is not a valid URL");
+  }
+}
+
 const esc = (s: unknown) =>
   String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 
@@ -117,7 +125,7 @@ function orderMessage(event: OrderEvent, order: OrderView, storeUrl?: string): O
       `${i.quantity} × ${i.name}${Object.keys(i.options).length ? ` (${Object.entries(i.options).map(([k, v]) => `${k}: ${v}`).join(", ")})` : ""} — ${money(i.unit_price_cents * i.quantity, order.currency)}`,
   );
   const note = order.after_hours ? "Placed outside opening hours: it will be prepared when the store opens." : "";
-  const link = storeUrl ? `${new URL(storeUrl).origin}/admin/#/orders/${order.id}` : "";
+  const link = storeUrl ? `${storeOrigin(storeUrl)}/admin/#/orders/${order.id}` : "";
   return {
     subject: `Order ${order.number}: ${event}`,
     text: [...fields.map(([k, v]) => `${k}: ${v}`), "", "Items:", ...items.map((i) => `- ${i}`), note, link].filter(Boolean).join("\n"),
@@ -143,6 +151,7 @@ async function postWebhook(event: OrderEvent, order: OrderView, url: string, sec
       "x-zerocart-signature": `sha256=${await hmacHex(secret, body)}`,
     },
     body,
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`webhook responded ${res.status}`);
