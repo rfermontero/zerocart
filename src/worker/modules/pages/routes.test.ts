@@ -373,3 +373,40 @@ describe("routes and existing pages", () => {
     expect((await call("PUT", `/${created.id}`, page({ slug: "cart", status: "draft" }))).status).toBe(422);
   });
 });
+
+describe("legal text details", () => {
+  const body = async (slug: string) => (await env.DB.prepare("SELECT body_md FROM pages WHERE slug = ?").bind(slug).first<{ body_md: string }>())!.body_md;
+
+  it("fills the commercial registry entry, or marks it when empty", async () => {
+    await setSetting(env.DB, "store", { name: "Tienda", registry: "Registro Mercantil de Madrid, tomo 1, folio 2" });
+    await call("POST", "/seed-legal");
+    expect(await body("aviso-legal")).toContain("Registro Mercantil de Madrid, tomo 1, folio 2");
+    await env.DB.prepare("DELETE FROM pages").run();
+    await setSetting(env.DB, "store", { name: "Tienda" });
+    await call("POST", "/seed-legal");
+    expect(await body("aviso-legal")).toContain("Registro Mercantil:** [completar]");
+  });
+
+  it("states prices in the store currency", async () => {
+    await setSetting(env.DB, "store", { name: "Tienda", currency: "USD" });
+    await call("POST", "/seed-legal");
+    expect(await body("condiciones-de-venta")).toContain("en USD");
+  });
+
+  it("names Cloudflare and Turnstile in the cookies policy and the privacy processors", async () => {
+    await setSetting(env.DB, "store", { name: "Tienda" });
+    await call("POST", "/seed-legal");
+    expect(await body("politica-de-cookies")).toMatch(/Cloudflare[\s\S]*Turnstile/);
+    const privacy = await body("politica-de-privacidad");
+    expect(privacy).toContain("Cloudflare");
+    expect(privacy).toContain("Turnstile");
+    expect(privacy).toContain("Stripe");
+  });
+});
+
+describe("store registry", () => {
+  it("stores the commercial registry entry", async () => {
+    await call("PUT", "/store", { store: { name: "Tienda", registry: "Registro Mercantil de Madrid" }, hours: null });
+    expect(await json(await call("GET", "/store"))).toMatchObject({ store: { registry: "Registro Mercantil de Madrid" } });
+  });
+});

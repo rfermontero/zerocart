@@ -19,7 +19,13 @@ Conservamos los datos de los pedidos durante los plazos que exige la normativa f
 
 ## 5. Destinatarios
 
-No cedemos tus datos a terceros salvo a los proveedores necesarios para prestar el servicio (pasarela de pago, transportista y servicio de correo), que actúan como encargados del tratamiento, o cuando una ley lo exija.
+No cedemos tus datos a terceros salvo a los proveedores necesarios para prestar el servicio, que actúan como encargados del tratamiento, o cuando una ley lo exija. Entre ellos están:
+
+- **Cloudflare, Inc.**: alojamiento del sitio, red de entrega y verificación anti-bots (Turnstile) en el formulario de pago.
+- **Stripe**: pasarela de pago, cuando pagas con tarjeta.
+- **Transportista y servicio de correo**: para entregar tu pedido y enviarte las notificaciones.
+
+Algunos de estos proveedores pueden tratar datos fuera del Espacio Económico Europeo, con las garantías previstas en el RGPD.
 
 ## 6. Tus derechos
 

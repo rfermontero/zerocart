@@ -7,6 +7,7 @@ export type Store = {
   url: string | null;
   currency: string;
   legal_name: string | null;
+  registry: string | null;
   tax_id: string | null;
   address: string | null;
   email: string | null;
@@ -45,6 +46,7 @@ export function parseStore(input: unknown): Store {
     url,
     currency,
     legal_name: optText(input.legal_name, "legal_name", 200),
+    registry: optText(input.registry, "registry", 300),
     tax_id: optText(input.tax_id, "tax_id", 30),
     address: optText(input.address, "address", 500),
     email,

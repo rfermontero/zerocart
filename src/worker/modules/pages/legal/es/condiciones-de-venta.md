@@ -4,7 +4,7 @@ Estas condiciones regulan la compra de productos a través de la tienda en líne
 
 ## 2. Precios e impuestos
 
-Los precios se muestran en euros e incluyen el IVA aplicable. Los gastos de envío, si los hay, se indican antes de confirmar el pedido.
+Los precios se muestran en {{ store.currency }} e incluyen el IVA aplicable. Los gastos de envío, si los hay, se indican antes de confirmar el pedido.
 
 {{ age_clause }}
 

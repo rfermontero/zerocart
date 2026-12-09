@@ -42,5 +42,6 @@
   "settings.invoices.footer_note": "Footer note",
   "settings.invoices.save": "Save",
   "settings.invoices.saved": "Saved.",
-  "settings.invoices.error": "Could not save the invoice settings. Check the fields and try again."
+  "settings.invoices.error": "Could not save the invoice settings. Check the fields and try again.",
+  "settings.store.registry": "Commercial registry"
 }

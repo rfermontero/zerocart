@@ -42,5 +42,6 @@
   "settings.invoices.footer_note": "Nota al pie",
   "settings.invoices.save": "Guardar",
   "settings.invoices.saved": "Guardado.",
-  "settings.invoices.error": "No se pudieron guardar los ajustes de facturación. Revisa los campos e inténtalo de nuevo."
+  "settings.invoices.error": "No se pudieron guardar los ajustes de facturación. Revisa los campos e inténtalo de nuevo.",
+  "settings.store.registry": "Registro Mercantil"
 }

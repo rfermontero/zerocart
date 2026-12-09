@@ -4,6 +4,7 @@ En cumplimiento de la Ley 34/2002, de Servicios de la Sociedad de la Informació
 
 - **Denominación social:** {{ store.legal_name }}
 - **NIF/CIF:** {{ store.tax_id }}
+- **Registro Mercantil:** {{ store.registry }}
 - **Domicilio:** {{ store.address }}
 - **Correo electrónico:** {{ store.email }}
 

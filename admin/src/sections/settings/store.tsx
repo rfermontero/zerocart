@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 type Value = string | number | boolean | null;
 type Hours = { open: string; close: string; tz: string };
 
-const TEXT_FIELDS = ["name", "url", "currency", "legal_name", "tax_id", "address", "email", "phone", "age_notice"] as const;
+const TEXT_FIELDS = ["name", "url", "currency", "legal_name", "registry", "tax_id", "address", "email", "phone", "age_notice"] as const;
 const ROUTES = ["product", "category", "page", "products", "cart", "checkout", "checkout_success", "checkout_cancel"] as const;
 const blankHours: Hours = { open: "", close: "", tz: "" };
 
@@ -58,6 +58,7 @@ export default function StoreSettings() {
           {text("currency", t("settings.store.currency"))}{" "}
           {text("legal_name", t("settings.store.legalName"))}{" "}
           {text("tax_id", t("settings.store.taxId"))}{" "}
+          {text("registry", t("settings.store.registry"))}{" "}
           {text("address", t("settings.store.address"))}{" "}
           {text("email", t("settings.store.email"))}{" "}
           {text("phone", t("settings.store.phone"))}
