@@ -20,7 +20,8 @@ Audience: developers first; non-technical merchants as the final operator.
 | Static Assets | free & unlimited requests, 20k files, 25 MiB/file | All storefront HTML + images are assets |
 | D1 | 500 MB/DB, 5M rows read/day, 100k written/day, 50 queries/invocation | Source of truth incl. image blobs |
 | Workers Builds | 3,000 build min/month, Deploy Hooks | "Publish" = trigger a build |
-| R2 / Access | need a card on file | Not used in v1 |
+| R2 | 10 GB, 1M writes + 10M reads/month, free egress; **needs a card on file** | Default image store when enabled; D1 fallback |
+| Access | needs a card; path rules need a custom domain | Not used; own OIDC instead |
 
 ## Decisions
 
@@ -36,8 +37,13 @@ Audience: developers first; non-technical merchants as the final operator.
 - **Themes:** a folder of Liquid templates + CSS + assets + `theme.json` settings schema
   (logo, colours, fonts, texts, banners, home section order) rendered as a form in the admin.
   Merchants customise; they never upload code.
-- **Images:** resized and converted to WebP in the admin's browser, stored as BLOBs in D1
-  (~1 MB max each), emitted as static assets at build time. R2 is a later option for big catalogs.
+- **Images:** the admin's browser generates WebP in 2–3 widths (for `srcset`); no Cloudflare Images.
+  Storage is pluggable behind one `put/get/list` interface: **R2 by default** when the account has it
+  enabled (also keeps the original, to regenerate sizes if the theme changes), **D1 BLOBs** as the
+  no-card fallback (~1 MB per file, ~1–2k photos; published sizes only). One-click D1 → R2 migration.
+  Serving: copied into static assets on every build (dedup by hash, so only new files upload; works on
+  `workers.dev`; 20k files/deploy). Optional: serve straight from R2 on a custom domain for catalogs
+  over ~15k images. Never served through the Worker.
 - **Customers:** guest checkout only in v1. Stripe collects email + shipping address.
 - **v1 features:** categories, variants (size/colour), simple stock, cart, checkout, orders
   (paid → shipped), shipping rates configured in Stripe, Stripe promo codes, Stripe emails.
@@ -61,6 +67,33 @@ Audience: developers first; non-technical merchants as the final operator.
   the admin offers a "copy email" button with the tracking number.
 - **Admin UI:** lightweight Preact SPA served as static assets, talking to the Worker JSON API.
   Spanish and English from day one.
+- **Content pages** (privacy, terms, about…): created by the merchant in the admin (D1 `pages`,
+  draft/published) and rendered statically on publish; developers can also ship `pages/*.liquid` in the
+  store repo. Content is **Markdown** with a toolbar editor, sanitised at build (no raw HTML/scripts).
+  Each page uses `page.liquid` or a theme-provided alternative (`page.<name>.liquid`) picked in the admin.
+- **Menus:** header/footer menus edited in the admin (links to pages, categories or URLs), stored in
+  `settings`, exposed to themes as `menus.<handle>`.
+- **Legal templates:** install seeds **draft** Legal notice (LSSI), Privacy (GDPR), Cookies, Terms of sale
+  and Returns (14-day withdrawal) filled from store settings, flagged "have a professional review this".
+  Shipped as an `es` locale pack.
+- **Cookies:** the framework sets no tracking cookies (cart in `localStorage`, admin session cookie is
+  strictly necessary), so **no banner by default**; an optional consent component for themes that add analytics.
+- **SEO:** meta title/description and canonical URL for pages, products and categories; build emits
+  `sitemap.xml` and `robots.txt`.
+- **Routes:** English defaults, every storefront route customisable in the admin settings:
+
+  | Route | Default |
+  |---|---|
+  | product | `/products/:slug` |
+  | category | `/categories/:slug` |
+  | page | `/:slug` |
+  | cart | `/cart` |
+  | checkout success / cancel | `/checkout/success`, `/checkout/cancel` |
+  | all products | `/products` |
+
+  `/api/*`, `/admin/*` and `/_zc/*` (framework assets) are fixed and reserved; the admin rejects routes or
+  slugs that collide with them or with each other. Changing a route or a slug records the old URL and the
+  build emits **301s** in the assets `_redirects` file (plus merchant-defined redirects).
 - **Store-specific code (v1):** theme, custom Liquid sections, custom static pages and config only.
   No code plugins in the Worker yet.
 
@@ -69,16 +102,18 @@ Audience: developers first; non-technical merchants as the final operator.
 Money is integer minor units (cents); VAT rates are basis points (`2100` = 21 %).
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);           -- JSON values: store info, theme settings, webhook secret, invoice series
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);           -- JSON: store info, theme settings, routes, menus, image driver, webhook secret, invoice series
 CREATE TABLE admins   (email TEXT PRIMARY KEY, created_at INTEGER NOT NULL);  -- allowlist
 CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL REFERENCES admins(email) ON DELETE CASCADE,
                        created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL); -- SHA-256 of the cookie token
 
 CREATE TABLE categories (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-                         description TEXT, parent_id INTEGER REFERENCES categories(id), position INTEGER NOT NULL DEFAULT 0);
+                         description TEXT, parent_id INTEGER REFERENCES categories(id), position INTEGER NOT NULL DEFAULT 0,
+                         seo_title TEXT, seo_description TEXT);
 CREATE TABLE products   (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, description TEXT,
                          status TEXT NOT NULL CHECK (status IN ('draft','active','archived')),
-                         vat_rate_bp INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+                         vat_rate_bp INTEGER NOT NULL, seo_title TEXT, seo_description TEXT,
+                         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE product_categories (product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
                                  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
                                  PRIMARY KEY (product_id, category_id));
@@ -89,8 +124,20 @@ CREATE TABLE variants   (id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REF
                          position INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE images     (id INTEGER PRIMARY KEY, product_id INTEGER REFERENCES products(id) ON DELETE CASCADE,
                          variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
-                         mime TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
-                         bytes BLOB NOT NULL, alt TEXT, position INTEGER NOT NULL DEFAULT 0); -- WebP, <= ~1 MB
+                         alt TEXT, position INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE image_files (image_id INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
+                          kind TEXT NOT NULL,                                         -- 'original' | 'w480' | 'w960' | 'w1600'
+                          mime TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
+                          sha256 TEXT NOT NULL,
+                          bytes BLOB,                                                 -- D1 driver only; R2 key = images/<image_id>/<kind>
+                          PRIMARY KEY (image_id, kind));
+
+CREATE TABLE pages      (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+                         body_md TEXT NOT NULL DEFAULT '', template TEXT,           -- NULL = page.liquid
+                         status TEXT NOT NULL CHECK (status IN ('draft','published')),
+                         seo_title TEXT, seo_description TEXT, updated_at INTEGER NOT NULL);
+CREATE TABLE redirects  (from_path TEXT PRIMARY KEY, to_path TEXT NOT NULL,
+                         source TEXT NOT NULL CHECK (source IN ('auto','manual')), created_at INTEGER NOT NULL);
 
 CREATE TABLE orders     (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE,
                          stripe_session_id TEXT NOT NULL UNIQUE, stripe_payment_intent TEXT,
