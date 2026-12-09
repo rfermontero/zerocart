@@ -153,6 +153,7 @@ describe("stock reservation", () => {
     expect(await res.json()).toEqual({ error: "out_of_stock", variant_ids: [1] });
     expect(await stock(1)).toBe(5);
     expect(await count("orders")).toBe(0);
+    expect(await count("order_items")).toBe(0);
   });
 
   it("lets only one of two orders for the last unit through and never goes negative", async () => {
@@ -163,7 +164,7 @@ describe("stock reservation", () => {
     expect(await count("orders")).toBe(1);
   });
 
-  it("compensates a multi-line order whose later line is out of stock", async () => {
+  it("rolls back a multi-line order whose later line is short, leaving no rows", async () => {
     const res = await post(order({ items: [{ variantId: 1, qty: 2 }, { variantId: 3, qty: 2 }], age_confirmed: true }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "out_of_stock", variant_ids: [3] });

@@ -165,9 +165,7 @@ checkout.post("/", async (c) => {
       Date.now() + options.expiry_days * 864e5, subtotal, shipping, method.surcharge_cents, total, currency,
       Number(isAfterHours(hours)), token, Date.now(),
     );
-  const reserve = lines.map((l) =>
-    db.prepare("UPDATE variants SET stock = stock - ? WHERE id = ? AND (stock IS NULL OR stock >= ?)").bind(l.qty, l.id, l.qty),
-  );
+  const reserve = lines.map((l) => db.prepare("UPDATE variants SET stock = stock - ? WHERE id = ? AND stock IS NOT NULL").bind(l.qty, l.id));
   const itemStmts = lines.map((l) =>
     db
       .prepare(
@@ -176,25 +174,30 @@ checkout.post("/", async (c) => {
       )
       .bind(token, l.id, l.p.name, l.p.options, l.p.price_cents, l.p.vat_rate_bp, l.qty),
   );
-  const [created, ...rest] = await db.batch([
-    orderStmt,
-    ...reserve,
-    ...itemStmts,
-    db.prepare("SELECT number FROM orders WHERE public_token = ?").bind(token),
-  ]);
-  const orderId = created.meta.last_row_id;
-
-  const failed = lines.filter((_, i) => rest[i].meta.changes === 0);
-  if (failed.length) {
-    await db.batch([
-      ...lines.filter((_, i) => rest[i].meta.changes === 1).map((l) => db.prepare("UPDATE variants SET stock = stock + ? WHERE id = ?").bind(l.qty, l.id)),
-      db.prepare("DELETE FROM order_items WHERE order_id = ?").bind(orderId),
-      db.prepare("DELETE FROM orders WHERE id = ?").bind(orderId),
+  let batch: D1Result<unknown>[];
+  try {
+    // A line that would go below zero violates variants.stock CHECK, so the whole batch (order included) rolls back.
+    batch = await db.batch([
+      orderStmt,
+      ...itemStmts,
+      ...reserve,
+      db.prepare("SELECT number FROM orders WHERE public_token = ?").bind(token),
     ]);
-    return c.json({ error: "out_of_stock", variant_ids: failed.map((l) => l.id) }, 409);
+  } catch (err) {
+    const { results: rows } = await db
+      .prepare(`SELECT id, stock FROM variants WHERE id IN (${ids.map(() => "?").join(",")})`)
+      .bind(...ids)
+      .all<{ id: number; stock: number | null }>();
+    const short = lines.filter((l) => {
+      const stock = rows.find((r) => r.id === l.id)?.stock;
+      return stock != null && stock < l.qty;
+    });
+    if (short.length === 0) throw err;
+    return c.json({ error: "out_of_stock", variant_ids: short.map((l) => l.id) }, 409);
   }
 
-  const number = (rest.at(-1)!.results[0] as { number: string }).number;
+  const orderId = batch[0].meta.last_row_id;
+  const number = (batch.at(-1)!.results[0] as { number: string }).number;
   await emitOrderEvent(c.env, c.executionCtx, "order.awaiting_payment", orderId);
   return c.json(
     {
