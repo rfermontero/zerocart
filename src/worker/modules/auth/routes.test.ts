@@ -267,6 +267,20 @@ describe("POST /api/auth/logout", () => {
     expect((await SELF.fetch(`${ORIGIN}/api/auth/me`, { headers: { cookie } })).status).toBe(401);
   });
 
+  it("clears the cookie even when the session is expired", async () => {
+    const cookie = await signedInCookie();
+    await env.DB.prepare("UPDATE sessions SET expires_at = 0").run();
+    const res = await SELF.fetch(`${ORIGIN}/api/auth/logout`, { method: "POST", headers: { cookie, origin: ORIGIN } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toMatch(/__Host-zc_session=;[^]*Max-Age=0/);
+  });
+
+  it("clears the cookie even when there is no session cookie", async () => {
+    const res = await SELF.fetch(`${ORIGIN}/api/auth/logout`, { method: "POST", headers: { origin: ORIGIN } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toMatch(/__Host-zc_session=;[^]*Max-Age=0/);
+  });
+
   it("refuses a cross-origin logout", async () => {
     const cookie = await signedInCookie();
     const res = await SELF.fetch(`${ORIGIN}/api/auth/logout`, {

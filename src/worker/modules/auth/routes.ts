@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Env } from "../../env";
 import { deriveKey } from "../../lib/keys";
-import { requireAdmin } from "../../lib/require-admin";
+import { isSafeOrigin, requireAdmin } from "../../lib/require-admin";
 import { clearSessionCookie, createSession, destroySession, setSessionCookie, SESSION_COOKIE } from "../../lib/session";
 import { authorizeUrl, b64uDecode, b64uEncode, exchangeCode, pkceChallenge, randomToken, verifyIdToken } from "./google";
 
@@ -85,7 +85,8 @@ app.get("/callback/google", async (c) => {
 
 app.get("/me", requireAdmin, (c) => c.json({ email: c.var.admin.email }));
 
-app.post("/logout", requireAdmin, async (c) => {
+app.post("/logout", async (c) => {
+  if (!isSafeOrigin(c)) return c.json({ error: "forbidden" }, 403);
   const token = getCookie(c, SESSION_COOKIE);
   if (token) await destroySession(c.env.DB, token);
   clearSessionCookie(c);
