@@ -23,6 +23,7 @@ async function sign(secret: string, t: number, payload: string): Promise<string>
 
 // Sends a signed event to the webhook; the recording context lets tests await the background emits.
 let waits: Promise<unknown>[] = [];
+let fetched: string[] = [];
 const recording = { waitUntil: (p: Promise<unknown>) => waits.push(p) } as unknown as ExecutionContext;
 async function send(evt: { id: string; type: string; data: { object: object } }, opts: { t?: number; header?: string; secret?: string } = {}) {
   const body = JSON.stringify(evt);
@@ -50,7 +51,11 @@ beforeEach(async () => {
   await seedShop();
   await setSetting(env.DB, "payments.stripe.webhook_secret", await encryptSecret(env, SECRET));
   for (const event of ["order.paid", "order.needs_review", "order.cancelled", "order.refunded"]) await insertRule(env.DB, { event, action: "webhook" });
-  vi.stubGlobal("fetch", async () => new Response("ok"));
+  fetched = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    fetched.push(String(input));
+    return new Response("ok");
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -161,5 +166,78 @@ describe("idempotency", () => {
     const again = await send(body);
     expect(await again.json()).toEqual({ received: true, duplicate: true });
     expect(await emitted()).toEqual(["order.paid"]);
+  });
+});
+
+describe("order matching", () => {
+  it("finds the order by metadata.order_id when its session id was never saved", async () => {
+    const o = await makeOrder({ status: "pending", lines: [{ variantId: 1, qty: 1 }] });
+    await send(evt("meta", "checkout.session.completed", paidSession({ metadata: { order_id: String(o.id) } })));
+    expect((await orderRow(o.id))!.status).toBe("paid");
+    expect(await row<{ stripe_session_id: string }>(`SELECT stripe_session_id FROM orders WHERE id = ${o.id}`)).toEqual({ stripe_session_id: "cs_1" });
+  });
+
+  it("cancels by metadata.order_id on expiry when the session id was never saved", async () => {
+    await env.DB.prepare("UPDATE variants SET stock = 3 WHERE id = 1").run();
+    const o = await makeOrder({ status: "pending", lines: [{ variantId: 1, qty: 2 }] });
+    await send(evt("meta-exp", "checkout.session.expired", { id: "cs_1", metadata: { order_id: String(o.id) } }));
+    expect((await orderRow(o.id))!.status).toBe("cancelled");
+    expect(await stock(1)).toBe(5);
+  });
+});
+
+describe("payment statuses and payloads", () => {
+  it("accepts no_payment_required (a 100% promotion) without a payment intent", async () => {
+    const id = await stripeOrder("pending", "cs_1");
+    await send(evt("free", "checkout.session.completed", paidSession({ payment_status: "no_payment_required", payment_intent: null, amount_total: 0 })));
+    expect(await orderRow(id)).toMatchObject({ status: "paid", total_cents: 0, stripe_payment_intent: null });
+  });
+
+  it("answers 400 to a payload over 256 KB and records nothing", async () => {
+    const id = await stripeOrder("pending", "cs_1");
+    const body = "x".repeat(300 * 1024);
+    const res = await call("/api/payments/stripe/webhook", { method: "POST", headers: { "stripe-signature": `t=${Math.floor(Date.now() / 1000)},v1=00` }, body }, insecureEnv, recording);
+    expect(res.status).toBe(400);
+    expect((await orderRow(id))!.status).toBe("pending");
+  });
+
+  it("answers 400 to a correctly signed body that is not JSON", async () => {
+    const body = "{not json";
+    const t = Math.floor(Date.now() / 1000);
+    const header = `t=${t},v1=${await sign(SECRET, t, body)}`;
+    const res = await call("/api/payments/stripe/webhook", { method: "POST", headers: { "stripe-signature": header }, body }, insecureEnv, recording);
+    expect(res.status).toBe(400);
+    expect(await row("SELECT COUNT(*) AS n FROM stripe_events")).toEqual({ n: 0 });
+  });
+});
+
+describe("transitions, concurrency and side effects", () => {
+  it("treats a second completed event for a paid order as a no-op", async () => {
+    await stripeOrder("pending", "cs_1");
+    await send(evt("p1", "checkout.session.completed", paidSession()));
+    await send(evt("p2", "checkout.session.completed", paidSession({ amount_total: 1 })));
+    expect(await emitted()).toEqual(["order.paid"]);
+    expect(await row<{ total_cents: number }>("SELECT total_cents FROM orders")).toEqual({ total_cents: 2290 });
+  });
+
+  it("marks a needs_review order refunded when the late charge is refunded", async () => {
+    const id = await stripeOrder("needs_review", "cs_1");
+    await env.DB.prepare("UPDATE orders SET stripe_payment_intent = 'pi_1' WHERE id = ?").bind(id).run();
+    await send(evt("rr", "charge.refunded", { payment_intent: "pi_1", refunded: true }));
+    expect((await orderRow(id))!.status).toBe("refunded");
+    expect(await emitted()).toEqual(["order.refunded"]);
+  });
+
+  it("applies two concurrent deliveries of one event id exactly once", async () => {
+    await stripeOrder("pending", "cs_1");
+    const [a, b] = await Promise.all([send(evt("race", "checkout.session.completed", paidSession())), send(evt("race", "checkout.session.completed", paidSession()))]);
+    expect([(await a.json() as { duplicate?: boolean }).duplicate, (await b.json() as { duplicate?: boolean }).duplicate].filter(Boolean)).toHaveLength(1);
+    expect(await emitted()).toEqual(["order.paid"]);
+  });
+
+  it("does not call Stripe when it cancels on an expired session", async () => {
+    await stripeOrder("pending", "cs_1");
+    await send(evt("noexp", "checkout.session.expired", { id: "cs_1" }));
+    expect(fetched.filter((u) => u.includes("/expire"))).toEqual([]);
   });
 });

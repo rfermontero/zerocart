@@ -48,6 +48,11 @@ describe("verifyStripeSignature", () => {
     expect(await verifyStripeSignature(SECRET, await header(t), '{"id":"evt_2"}', NOW)).toBe(false);
   });
 
+  it("accepts a valid signature next to an entry that is not valid hex", async () => {
+    const valid = await sign(SECRET, t, BODY);
+    expect(await verifyStripeSignature(SECRET, `t=${t},v1=zz,v1=${valid}`, BODY, NOW)).toBe(true);
+  });
+
   it("rejects timestamps outside the 5 minute tolerance, past or future", async () => {
     expect(await verifyStripeSignature(SECRET, await header(t - 301), BODY, NOW)).toBe(false);
     expect(await verifyStripeSignature(SECRET, await header(t + 301), BODY, NOW)).toBe(false);

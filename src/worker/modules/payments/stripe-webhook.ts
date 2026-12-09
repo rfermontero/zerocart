@@ -8,11 +8,12 @@ import { verifyStripeSignature } from "./stripe";
 
 type StripeEvent = { id: string; type: string; data: { object: Record<string, any> } };
 
-const MAX_PAYLOAD_CHARS = 64 * 1024;
+const MAX_PAYLOAD_BYTES = 256 * 1024;
 
 export async function stripeWebhook(c: Context<AppEnv>) {
-  const payload = await c.req.text();
-  if (payload.length > MAX_PAYLOAD_CHARS) return c.json({ error: "payload_too_large" }, 413);
+  const bytes = await c.req.arrayBuffer();
+  if (bytes.byteLength > MAX_PAYLOAD_BYTES) return c.json({ error: "invalid_payload" }, 400);
+  const payload = new TextDecoder().decode(bytes);
   const stored = await getSetting<string | null>(c.env.DB, "payments.stripe.webhook_secret", null);
   if (!stored) return c.json({ error: "not_configured" }, 400);
   const secret = await decryptSecret(c.env, stored);
@@ -20,7 +21,12 @@ export async function stripeWebhook(c: Context<AppEnv>) {
     return c.json({ error: "invalid_signature" }, 400);
   }
 
-  const event = JSON.parse(payload) as StripeEvent;
+  let event: StripeEvent;
+  try {
+    event = JSON.parse(payload);
+  } catch {
+    return c.json({ error: "invalid_payload" }, 400);
+  }
   const db = c.env.DB;
   const fresh = await db.prepare("INSERT OR IGNORE INTO stripe_events (id, received_at) VALUES (?, ?)").bind(event.id, Date.now()).run();
   if (fresh.meta.changes === 0) return c.json({ received: true, duplicate: true });
@@ -37,12 +43,18 @@ export async function stripeWebhook(c: Context<AppEnv>) {
 const notify = (c: Context<AppEnv>, event: OrderEvent, id: number) =>
   c.executionCtx.waitUntil(emitOrderEvent(c.env, c.executionCtx, event, id).catch(() => {}));
 
+// The one place a card payment becomes paid: invoice issuance hooks in here, next to the notification.
+const onPaid = (c: Context<AppEnv>, orderId: number) => notify(c, "order.paid", orderId);
+
+// Matched by session id, or by the order id we put in the session metadata if the session id was never saved.
+const orderIdOf = (o: Record<string, any>) => Number(o.metadata?.order_id) || null;
+
 async function apply(c: Context<AppEnv>, event: StripeEvent) {
   const db = c.env.DB;
   const o = event.data.object;
   switch (event.type) {
     case "checkout.session.completed": {
-      if (o.payment_status !== "paid") return;
+      if (o.payment_status !== "paid" && o.payment_status !== "no_payment_required") return;
       const details = o.customer_details ?? {};
       const shipping = o.collected_information?.shipping_details ?? o.shipping_details ?? null;
       const a = shipping?.address;
@@ -53,16 +65,22 @@ async function apply(c: Context<AppEnv>, event: StripeEvent) {
       const row = await db
         .prepare(
           `UPDATE orders SET status = CASE WHEN status = 'pending' THEN 'paid' ELSE 'needs_review' END, paid_at = ?,
-             stripe_payment_intent = ?, total_cents = ?, email = ?, customer_name = ?, phone = ?, shipping = ?
-           WHERE stripe_session_id = ? AND status IN ('pending', 'cancelled') RETURNING id, status`,
+             stripe_payment_intent = ?, total_cents = ?, email = ?, customer_name = ?, phone = ?, shipping = ?,
+             stripe_session_id = ?
+           WHERE (stripe_session_id = ? OR id = ?) AND status IN ('pending', 'cancelled') RETURNING id, status`,
         )
-        .bind(Date.now(), o.payment_intent, o.amount_total, details.email ?? o.customer_email ?? null, details.name ?? shipping?.name ?? null, details.phone ?? null, address, o.id)
+        .bind(
+          Date.now(), o.payment_intent ?? null, o.amount_total, details.email ?? o.customer_email ?? null, details.name ?? shipping?.name ?? null,
+          details.phone ?? null, address, o.id, o.id, orderIdOf(o),
+        )
         .first<{ id: number; status: string }>();
-      if (row) notify(c, row.status === "paid" ? "order.paid" : "order.needs_review", row.id);
+      if (!row) return;
+      if (row.status === "paid") onPaid(c, row.id);
+      else notify(c, "order.needs_review", row.id);
       return;
     }
     case "checkout.session.expired": {
-      const row = await db.prepare("SELECT id FROM orders WHERE stripe_session_id = ?").bind(o.id).first<{ id: number }>();
+      const row = await db.prepare("SELECT id FROM orders WHERE stripe_session_id = ? OR id = ?").bind(o.id, orderIdOf(o)).first<{ id: number }>();
       // The session has just expired on the Stripe side, so there is nothing to expire.
       if (row) await cancelOrders(c.env, c.executionCtx, [row.id], ["pending"], { expireSession: false });
       return;
