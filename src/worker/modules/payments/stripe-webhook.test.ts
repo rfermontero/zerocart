@@ -282,3 +282,18 @@ describe("invoice on payment", () => {
     expect(await invoices(id)).toEqual([]);
   });
 });
+
+describe("invoice failure never blocks payment", () => {
+  it("answers 200 and marks the order paid with no invoice when the invoice cannot be built", async () => {
+    await setSetting(env.DB, "invoices", { series: "F", legal_name: "Shop SL", tax_id: "B12345678", address: "Calle 1", footer_note: null });
+    // Two units on the lines but a total of one: the invoice snapshot cannot add up and must not block the payment.
+    const id = await stripeOrder("pending", "cs_broken", { lines: [{ variantId: 1, qty: 2 }] });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await send(evt("broken", "checkout.session.completed", paidSession({ id: "cs_broken", amount_total: 1000 })));
+    expect(res.status).toBe(200);
+    expect((await orderRow(id))!.status).toBe("paid");
+    expect(await row("SELECT COUNT(*) AS n FROM invoices")).toEqual({ n: 0 });
+    expect(log).toHaveBeenCalledWith("invoice not issued", id, expect.stringContaining("lines add up"));
+    log.mockRestore();
+  });
+});

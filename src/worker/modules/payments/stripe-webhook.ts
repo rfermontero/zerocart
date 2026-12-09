@@ -72,7 +72,15 @@ async function apply(c: Context<AppEnv>, event: StripeEvent) {
       // As in mark-paid: the invoice is one statement in the same batch, pending without settings. It is also left
       // pending when Stripe charged another amount (a promotion code): the invoice snapshot has no discount line.
       const issuable = target.status === "pending" && o.amount_total === target.total_cents && (await invoiceSettings(db)) !== null;
-      const invoice = issuable ? await invoiceStatements(db, target.id, paidAt) : [];
+      // A snapshot that cannot be built (bad data, lines that do not add up) must not block the payment: it stays pending.
+      let invoice: D1PreparedStatement[] = [];
+      if (issuable) {
+        try {
+          invoice = await invoiceStatements(db, target.id, paidAt);
+        } catch (err) {
+          console.error("invoice not issued", target.id, err instanceof Error ? err.message : String(err));
+        }
+      }
       const [r] = await db.batch([
         db
           .prepare(
