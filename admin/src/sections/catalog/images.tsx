@@ -8,17 +8,21 @@ const SIZES: [kind: string, width: number][] = [
   ["w1600", 1600],
 ];
 const ORIGINAL_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const D1_FILE_LIMIT = 1024 * 1024;
+const QUALITIES = [0.85, 0.7, 0.55];
 
-// Never upscales: a smaller source keeps its own width.
-function toWebp(bitmap: ImageBitmap, width: number, height: number): Promise<Blob> {
+// Steps the quality down until the file fits the limit. Never upscales: a smaller source keeps its own width.
+async function encode(bitmap: ImageBitmap, width: number, height: number, limit: number): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, width, height);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob?.type === "image/webp" ? resolve(blob) : reject(new Error("webp")))
-      , "image/webp", 0.85),
-  );
+  for (const quality of QUALITIES) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+    if (blob?.type !== "image/webp") throw new Error(t("catalog.image.webpUnsupported"));
+    if (blob.size <= limit) return blob;
+  }
+  throw new Error(t("catalog.image.tooBig"));
 }
 
 async function putFile(imageId: number, kind: string, body: Blob, width: number, height: number) {
@@ -34,12 +38,13 @@ async function putFile(imageId: number, kind: string, body: Blob, width: number,
 export async function uploadImage(productId: number, file: File, driver: string) {
   if (driver === "r2" && !ORIGINAL_TYPES.includes(file.type)) throw new Error(t("catalog.image.type"));
   const bitmap = await createImageBitmap(file);
+  const limit = driver === "r2" ? Infinity : D1_FILE_LIMIT;
   const image = await call<{ id: number }>("POST", `/products/${productId}/images`, { alt: null });
   try {
     for (const [kind, target] of SIZES) {
       const width = Math.min(target, bitmap.width);
       const height = Math.round((bitmap.height * width) / bitmap.width);
-      await putFile(image.id, kind, await toWebp(bitmap, width, height), width, height);
+      await putFile(image.id, kind, await encode(bitmap, width, height, limit), width, height);
     }
     if (driver === "r2") await putFile(image.id, "original", file, bitmap.width, bitmap.height);
   } catch (err) {

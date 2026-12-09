@@ -42,5 +42,7 @@
   "catalog.category.name": "Name",
   "catalog.category.slug": "Slug",
   "catalog.category.parent": "Parent",
-  "catalog.category.position": "Position"
+  "catalog.category.position": "Position",
+  "catalog.image.webpUnsupported": "This browser cannot encode WebP images, so the image cannot be uploaded.",
+  "catalog.image.tooBig": "The image is still over 1 MB at the lowest quality. Upload a smaller image."
 }

@@ -42,5 +42,7 @@
   "catalog.category.name": "Nombre",
   "catalog.category.slug": "Slug",
   "catalog.category.parent": "Padre",
-  "catalog.category.position": "Posición"
+  "catalog.category.position": "Posición",
+  "catalog.image.webpUnsupported": "Este navegador no puede codificar imágenes WebP, así que la imagen no se puede subir.",
+  "catalog.image.tooBig": "La imagen sigue pesando más de 1 MB con la calidad más baja. Sube una imagen más pequeña."
 }
