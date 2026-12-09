@@ -16,10 +16,14 @@ let token: string;
 
 async function call(method: string, path: string, body?: unknown, { auth = true, bindings = {} }: { auth?: boolean; bindings?: Partial<Env> } = {}) {
   const res = await app.request(
-    `/api/rules${path}`,
+    `http://localhost/api/rules${path}`,
     {
       method,
-      headers: { "content-type": "application/json", ...(auth ? { cookie: `${SESSION_COOKIE}=${token}` } : {}) },
+      headers: {
+        "content-type": "application/json",
+        ...(method !== "GET" ? { origin: "http://localhost" } : {}),
+        ...(auth ? { cookie: `${SESSION_COOKIE}=${token}` } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     },
     withEnv({ EMAIL: { send: sendMail } as unknown as Env["EMAIL"], ACTIONS: queue as unknown as Env["ACTIONS"], ...bindings }),
