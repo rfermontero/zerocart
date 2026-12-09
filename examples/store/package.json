@@ -8,7 +8,7 @@
     "build": "zerocart build --theme ./theme --out dist/site --source $ZC_SOURCE_URL"
   },
   "dependencies": {
-    "zerocart": "github:rfermontero/zerocart"
+    "zerocart": "git+https://github.com/rfermontero/zerocart.git"
   },
   "devDependencies": {
     "wrangler": "^4.172.1"

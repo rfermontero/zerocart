@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "my-store",
   "main": "node_modules/zerocart/src/worker/index.ts",
+  // The worker imports its legal templates as text.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"] }],
   "compatibility_date": "2026-08-22",
   "assets": {
     "directory": "./dist/site",

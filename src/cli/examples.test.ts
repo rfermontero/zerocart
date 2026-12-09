@@ -18,6 +18,10 @@ describe("examples/store", () => {
     expect(config.assets).toMatchObject({ directory: "./dist/site", binding: "ASSETS", not_found_handling: "404-page", run_worker_first: ["/api/*"] });
   });
 
+  it("loads the same module rules as the framework, so the worker's .md imports bundle", () => {
+    expect(config.rules).toEqual(readJsonc(join(root, "wrangler.jsonc")).rules);
+  });
+
   it("declares the queue and email bindings the Worker uses", () => {
     expect(config.queues.producers).toEqual([{ binding: "ACTIONS", queue: "zerocart-actions" }]);
     expect(config.queues.consumers[0]).toMatchObject({ queue: "zerocart-actions" });
@@ -26,7 +30,7 @@ describe("examples/store", () => {
 
   it("has a package.json whose build command is the Workers Builds command, without the first-deploy flag", () => {
     const pkg = readJsonc(join(store, "package.json"));
-    expect(pkg.dependencies.zerocart).toBe("github:rfermontero/zerocart");
+    expect(pkg.dependencies.zerocart).toBe("git+https://github.com/rfermontero/zerocart.git");
     expect(pkg.devDependencies.wrangler).toBeDefined();
     expect(pkg.scripts.build).toBe("zerocart build --theme ./theme --out dist/site --source $ZC_SOURCE_URL");
     expect(pkg.scripts.build).not.toContain("--allow-empty-source");
