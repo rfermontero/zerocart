@@ -2,6 +2,9 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { makeOrder, seedShop } from "../checkout/fixtures";
 import { runOrderCron } from "./cron";
+import { encryptSecret } from "../../lib/secrets";
+import { setSetting } from "../../lib/settings";
+import { vi, afterEach } from "vitest";
 
 const ctx = { waitUntil() {} };
 const past = () => Date.now() - 1000;
@@ -17,6 +20,13 @@ beforeEach(async () => {
 describe("runOrderCron", () => {
   it("cancels expired awaiting_payment orders and restores their stock", async () => {
     const o = await makeOrder({ expiresAt: past(), lines: [{ variantId: 1, qty: 2 }] });
+    await runOrderCron(env, ctx);
+    expect(await status(o.id)).toBe("cancelled");
+    expect(await stock(1)).toBe(5);
+  });
+
+  it("cancels expired pending Stripe orders and restores their stock too", async () => {
+    const o = await makeOrder({ status: "pending", expiresAt: past(), lines: [{ variantId: 1, qty: 2 }] });
     await runOrderCron(env, ctx);
     expect(await status(o.id)).toBe("cancelled");
     expect(await stock(1)).toBe(5);
@@ -62,5 +72,39 @@ describe("runOrderCron", () => {
     await expect(Promise.allSettled(waits)).resolves.toEqual([{ status: "fulfilled", value: undefined }, { status: "fulfilled", value: undefined }]);
     expect(await status(a.id)).toBe("cancelled");
     expect(await status(b.id)).toBe("cancelled");
+  });
+});
+
+describe("runOrderCron and the Stripe session", () => {
+  let fetched: { url: string; method?: string }[] = [];
+  beforeEach(async () => {
+    fetched = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      fetched.push({ url: String(input), method: init.method });
+      return Response.json({ id: "cs_1", status: "expired" });
+    });
+    await setSetting(env.DB, "payments.stripe", {
+      mode: "test", enabled: true, allowed_countries: ["ES"], collect_phone: false, allow_promotion_codes: false, statement_descriptor: null,
+      secret_key: await encryptSecret(env, "sk_test_abcdefgh1234"), webhook_endpoint_id: "we_1",
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("expires the Stripe session of a pending order it cancels, in the background", async () => {
+    const o = await makeOrder({ status: "pending", expiresAt: past(), lines: [{ variantId: 1, qty: 2 }] });
+    await env.DB.prepare("UPDATE orders SET stripe_session_id = 'cs_1', payment_method = 'stripe' WHERE id = ?").bind(o.id).run();
+    const waits: Promise<unknown>[] = [];
+    await runOrderCron(env, { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    expect(await status(o.id)).toBe("cancelled");
+    expect(fetched).toEqual([{ url: "https://api.stripe.com/v1/checkout/sessions/cs_1/expire", method: "POST" }]);
+  });
+
+  it("calls Stripe for nothing when it cancels a manual order", async () => {
+    await makeOrder({ status: "awaiting_payment", expiresAt: past() });
+    const waits: Promise<unknown>[] = [];
+    await runOrderCron(env, { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    expect(fetched).toEqual([]);
   });
 });

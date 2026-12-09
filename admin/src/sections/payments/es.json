@@ -18,5 +18,20 @@
   "payments.add": "Añadir",
   "payments.remove": "Quitar",
   "payments.save": "Guardar",
-  "payments.saved": "Guardado."
+  "payments.saved": "Guardado.",
+  "payments.stripe.title": "Stripe",
+  "payments.stripe.mode": "Modo",
+  "payments.stripe.key": "Clave secreta",
+  "payments.stripe.keyHint": "Se guarda cifrada. Déjalo vacío para mantener la clave actual. Usa una clave restringida con permisos de Checkout, Reembolsos y Webhook endpoints.",
+  "payments.stripe.enabled": "Activar pagos con tarjeta",
+  "payments.stripe.phone": "Pedir teléfono",
+  "payments.stripe.promotions": "Permitir códigos promocionales",
+  "payments.stripe.countries": "Países de envío (códigos ISO, separados por comas)",
+  "payments.stripe.descriptor": "Descriptor del extracto (máx. 22 caracteres)",
+  "payments.stripe.save": "Guardar Stripe",
+  "payments.stripe.test": "Probar conexión",
+  "payments.stripe.connected": "Conexión correcta.",
+  "payments.stripe.failed": "Error de conexión",
+  "payments.stripe.ageText": "Texto de consentimiento de edad ({min_age} se sustituye; vacío usa el texto por defecto en español)",
+  "payments.stripe.termsHint": "El Dashboard de Stripe necesita la URL de tus condiciones de venta (Ajustes → Datos públicos) para mostrar la casilla de edad."
 }

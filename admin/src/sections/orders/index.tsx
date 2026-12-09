@@ -105,6 +105,10 @@ export default function Section() {
             {t("orders.total")}: {money(detail.order.total_cents, detail.order.currency)} ({t("orders.shipping")} {money(detail.order.shipping_cents, detail.order.currency)}, {t("orders.surcharge")} {money(detail.order.surcharge_cents, detail.order.currency)})
           </p>
           {detail.order.tracking && <p>{t("orders.tracking")}: {detail.order.tracking}</p>}
+          {detail.order.payment_method === "stripe" && detail.order.stripe_payment_intent && <p>{t("orders.stripe.payment")}: {detail.order.stripe_payment_intent}</p>}
+          {detail.order.payment_method === "stripe" && ["paid", "shipped", "needs_review"].includes(detail.order.status) && (
+            <p><button onClick={() => confirm(t("orders.stripe.confirmRefund")) && act("refund")}>{t("orders.stripe.refund")}</button></p>
+          )}
           {invoice ? (
             <p><a href={`/api/invoices/${invoice.id}/html`} target="_blank" rel="noopener">{t("orders.invoice.view")} {invoice.number}</a></p>
           ) : (

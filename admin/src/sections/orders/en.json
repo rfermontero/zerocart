@@ -27,6 +27,9 @@
   "orders.status.cancelled": "Cancelled",
   "orders.status.refunded": "Refunded",
   "orders.status.needs_review": "Needs review",
+  "orders.stripe.payment": "Stripe payment",
+  "orders.stripe.refund": "Refund via Stripe",
+  "orders.stripe.confirmRefund": "Refund the full amount through Stripe?",
   "orders.invoice.view": "Invoice",
   "orders.invoice.issue": "Issue invoice"
 }

@@ -1,9 +1,18 @@
 import type { Env } from "../../env";
+import { stripeRequest } from "../payments/stripe";
+import { stripeSecretKey } from "../payments/stripe-settings";
 import { emitOrderEvent } from "../rules/emit";
 
 // One batch for any number of orders: restore reserved stock, then flip the status. Both statements
 // use the same guard, and the batch is a transaction, so only the orders still in `from` are touched.
-export async function cancelOrders(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, ids: number[], from: string[]): Promise<number[]> {
+// Cancelled card orders also get their Checkout Session expired, in the background and best effort.
+export async function cancelOrders(
+  env: Env,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+  ids: number[],
+  from: string[],
+  opts: { expireSession?: boolean } = {},
+): Promise<number[]> {
   if (ids.length === 0) return [];
   const idMarks = ids.map(() => "?").join(",");
   const statusMarks = from.map(() => "?").join(",");
@@ -26,10 +35,19 @@ export async function cancelOrders(env: Env, ctx: Pick<ExecutionContext, "waitUn
       )
       .bind(...ids, ...from),
     env.DB
-      .prepare(`UPDATE orders SET status = 'cancelled', stock_reserved = 0 WHERE id IN (${idMarks}) AND status IN (${statusMarks}) RETURNING id`)
+      .prepare(`UPDATE orders SET status = 'cancelled', stock_reserved = 0 WHERE id IN (${idMarks}) AND status IN (${statusMarks}) RETURNING id, stripe_session_id`)
       .bind(...ids, ...from),
   ]);
-  const cancelled = (update.results as { id: number }[]).map((r) => r.id);
-  for (const id of cancelled) ctx.waitUntil(emitOrderEvent(env, ctx, "order.cancelled", id).catch(() => {}));
-  return cancelled;
+  const cancelled = update.results as { id: number; stripe_session_id: string | null }[];
+  for (const o of cancelled) {
+    ctx.waitUntil(emitOrderEvent(env, ctx, "order.cancelled", o.id).catch(() => {}));
+    if (o.stripe_session_id && opts.expireSession !== false) ctx.waitUntil(expireSession(env, o.stripe_session_id));
+  }
+  return cancelled.map((o) => o.id);
+}
+
+// A session that already expired or is gone is fine: the order is cancelled either way.
+async function expireSession(env: Env, sessionId: string): Promise<void> {
+  const key = await stripeSecretKey(env).catch(() => null);
+  if (key) await stripeRequest(key, "POST", `/checkout/sessions/${sessionId}/expire`).catch(() => {});
 }

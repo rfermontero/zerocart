@@ -1,4 +1,4 @@
-import { env, SELF } from "cloudflare:test";
+import { createExecutionContext, env, SELF, waitOnExecutionContext } from "cloudflare:test";
 import { expect, it } from "vitest";
 import worker from "./index";
 
@@ -14,7 +14,9 @@ it("the daily cron purges expired sessions", async () => {
     env.DB.prepare("INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES ('old', 'owner@example.com', 1, 2)"),
     env.DB.prepare("INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES ('new', 'owner@example.com', 1, 9999999999999)"),
   ]);
-  await worker.scheduled({ cron: "0 3 * * *", scheduledTime: Date.now(), noRetry() {} } as ScheduledController, env, { waitUntil() {} } as unknown as ExecutionContext);
+  const executionCtx = createExecutionContext();
+  await worker.scheduled({ cron: "0 3 * * *", scheduledTime: Date.now(), noRetry() {} } as ScheduledController, env, executionCtx);
+  await waitOnExecutionContext(executionCtx);
   const { results } = await env.DB.prepare("SELECT token_hash FROM sessions").all<{ token_hash: string }>();
   expect(results.map((r) => r.token_hash)).toEqual(["new"]);
 });

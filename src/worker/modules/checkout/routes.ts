@@ -6,6 +6,9 @@ import { renderInstructions, type ManualMethod } from "../payments/manual";
 import { invoiceHtml, PAGE_HEADERS } from "../invoices/html";
 import type { InvoiceRow } from "../invoices/issue";
 import { emitOrderEvent } from "../rules/emit";
+import { cancelOrders } from "../orders/cancel";
+import { createStripeSession, STRIPE_EXPIRY_MS, STRIPE_METHOD, stripeCountries } from "../payments/stripe-checkout";
+import { loadStripe, stripeReady } from "../payments/stripe-settings";
 import { DEFAULT_OPTIONS, selectShippingRate, shippingCents, type CheckoutOptions, type ShippingRate } from "./settings";
 import { array, bool, fail, int, onInvalid, text } from "./validate";
 
@@ -21,13 +24,17 @@ checkout.onError(onInvalid);
 
 checkout.get("/config", async (c) => {
   const db = c.env.DB;
-  const [methods, rates, options] = await Promise.all([
+  const [methods, rates, options, stripe] = await Promise.all([
     getSetting<ManualMethod[]>(db, "payments.manual", []),
     getSetting<ShippingRate[]>(db, "shipping.rates", []),
     getSetting<CheckoutOptions>(db, "checkout.options", DEFAULT_OPTIONS),
+    loadStripe(db),
   ]);
   return c.json({
-    methods: methods.filter((m) => m.enabled).map(({ id, name, surcharge_cents }) => ({ id, name, surcharge_cents })),
+    methods: [
+      ...(stripeReady(stripe) ? [{ id: STRIPE_METHOD.id, name: STRIPE_METHOD.name, surcharge_cents: 0 }] : []),
+      ...methods.filter((m) => m.enabled).map(({ id, name, surcharge_cents }) => ({ id, name, surcharge_cents })),
+    ],
     shipping_rates: rates,
     terms_page_slug: options.terms_page_slug,
     turnstile_site_key: c.env.TURNSTILE_SITE_KEY ?? null,
@@ -122,14 +129,16 @@ checkout.post("/", async (c) => {
   if (!(await turnstileOk(c.env, input.turnstileToken, c.req.header("cf-connecting-ip")))) return c.json({ error: "turnstile_failed" }, 403);
 
   const db = c.env.DB;
-  const [methods, rates, options, hours, store] = await Promise.all([
+  const [methods, rates, options, hours, store, stripe] = await Promise.all([
     getSetting<ManualMethod[]>(db, "payments.manual", []),
     getSetting<ShippingRate[]>(db, "shipping.rates", []),
     getSetting<CheckoutOptions>(db, "checkout.options", DEFAULT_OPTIONS),
     getSetting<Hours | null>(db, "hours", null),
     getSetting<{ currency?: string }>(db, "store", {}),
+    loadStripe(db),
   ]);
-  const method = methods.find((m) => m.id === input.methodId && m.enabled);
+  const useStripe = input.methodId === "stripe" && stripeReady(stripe);
+  const method = useStripe ? STRIPE_METHOD : methods.find((m) => m.id === input.methodId && m.enabled);
   if (!method) fail("unknown payment method");
 
   const ids = [...input.lines.keys()];
@@ -156,6 +165,7 @@ checkout.post("/", async (c) => {
   const subtotal = lines.reduce((sum, l) => sum + l.p.price_cents * l.qty, 0);
   const rate = selectShippingRate(rates, input.rateId, input.address.country, subtotal);
   if (!rate) fail("shipping rate not available for this address or order");
+  if (useStripe && stripeCountries(stripe.allowed_countries, rate).length === 0) fail("no country available for card payment with this rate");
   const shipping = shippingCents(rate, subtotal);
   const total = subtotal + shipping + method.surcharge_cents;
   const currency = store.currency ?? "EUR";
@@ -166,11 +176,11 @@ checkout.post("/", async (c) => {
       `INSERT INTO orders (number, status, payment_method, stock_reserved, customer_name, email, phone, shipping, expires_at,
          subtotal_cents, shipping_cents, surcharge_cents, total_cents, currency, after_hours, public_token, created_at)
        VALUES ((SELECT 'Z-' || printf('%06d', COALESCE(MAX(CAST(SUBSTR(number, 3) AS INTEGER)), 0) + 1) FROM orders),
-         'awaiting_payment', ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
-      method.id, input.customer.name, input.customer.email, input.customer.phone, JSON.stringify(input.address),
-      Date.now() + options.expiry_days * 864e5, subtotal, shipping, method.surcharge_cents, total, currency,
+      useStripe ? "pending" : "awaiting_payment", method.id, input.customer.name, input.customer.email, input.customer.phone, JSON.stringify(input.address),
+      Date.now() + (useStripe ? STRIPE_EXPIRY_MS : options.expiry_days * 864e5), subtotal, shipping, method.surcharge_cents, total, currency,
       Number(isAfterHours(hours)), token, Date.now(),
     );
   const need = lines.flatMap((l): Part[] => [{ id: l.id, qty: l.qty }, ...l.components.map((c) => ({ id: c.id, qty: c.qty * l.qty }))]);
@@ -201,6 +211,27 @@ checkout.post("/", async (c) => {
 
   const orderId = batch[0].meta.last_row_id;
   const number = (batch.at(-1)!.results[0] as { number: string }).number;
+  if (useStripe) {
+    const session = await createStripeSession(c.env, {
+      stripe,
+      origin: new URL(c.req.url).origin,
+      orderId,
+      number,
+      token,
+      currency,
+      email: input.customer.email,
+      lines: lines.map((l) => ({ name: l.p.name, options: l.p.options, unit: l.p.price_cents, qty: l.qty, minAge: l.p.min_age })),
+      rate,
+      shippingCents: shipping,
+      termsPage: options.terms_page_slug !== null,
+    }).catch(async () => {
+      await cancelOrders(c.env, c.executionCtx, [orderId], ["pending"]);
+      return null;
+    });
+    if (!session) return c.json({ error: "payment_unavailable" }, 502);
+    await db.prepare("UPDATE orders SET stripe_session_id = ? WHERE id = ?").bind(session.id, orderId).run();
+    return c.json({ number, public_token: token, total_cents: total, redirect_url: session.url }, 201);
+  }
   c.executionCtx.waitUntil(emitOrderEvent(c.env, c.executionCtx, "order.awaiting_payment", orderId).catch(() => {}));
   return c.json(
     {

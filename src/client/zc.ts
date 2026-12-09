@@ -1,6 +1,6 @@
 import { denyTarget, gateRequired, rememberAge, storedAge } from "./age";
 import { addLine, assertLine, count, parseLines, setLine, validLine, type Line } from "./cart";
-import { checkoutBody, stockIds } from "./request";
+import { checkoutBody, isOrderSuccess, stockIds, stripeRedirect } from "./request";
 
 const KEY = "zc_cart";
 
@@ -58,7 +58,10 @@ async function checkout(form: HTMLFormElement) {
   const body = checkoutBody([...new FormData(form)].map(([k, v]) => [k, String(v)]), read());
   const res = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => null);
-  if (res.ok) cart.clear();
+  const redirect = res.ok ? stripeRedirect(data) : null;
+  // Card orders keep the cart until the success page, so a cancelled Stripe payment keeps it.
+  if (res.ok && !redirect) cart.clear();
+  if (redirect) location.assign(redirect);
   return { ok: res.ok, status: res.status, data };
 }
 
@@ -90,6 +93,7 @@ function ageGate() {
 function init() {
   paint();
   loadStock();
+  if (isOrderSuccess(location.pathname, location.search)) cart.clear();
   ageGate();
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

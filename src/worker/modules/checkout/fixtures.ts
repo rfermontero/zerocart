@@ -5,10 +5,15 @@ import { createSession, SESSION_COOKIE } from "../../lib/session";
 
 export const ORIGIN = "https://shop.test";
 
-export const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
+// Background work (waitUntil) registered through the shared context is awaited before call() returns,
+// so nothing outlives its test and no un-mocked Stripe call runs after the file ends.
+const background: Promise<unknown>[] = [];
+export const ctx = { waitUntil: (p: Promise<unknown>) => void background.push(p), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 
-export function call(path: string, init: RequestInit = {}, testEnv: Env = env, executionCtx = ctx) {
-  return worker.fetch(new Request(`${ORIGIN}${path}`, init), testEnv, executionCtx);
+export async function call(path: string, init: RequestInit = {}, testEnv: Env = env, executionCtx = ctx) {
+  const res = await worker.fetch(new Request(`${ORIGIN}${path}`, init), testEnv, executionCtx);
+  await Promise.allSettled(background.splice(0));
+  return res;
 }
 
 export async function adminCookie(): Promise<string> {

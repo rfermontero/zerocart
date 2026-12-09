@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutBody, stockIds } from "./request";
+import { checkoutBody, isOrderSuccess, stockIds, stripeRedirect } from "./request";
 
 describe("stockIds", () => {
   it("keeps distinct positive safe integers only", () => {
@@ -59,5 +59,40 @@ describe("checkoutBody", () => {
   it("omits the Turnstile token when there is no widget, so the worker never sees null", () => {
     const body = checkoutBody([["customer.name", "Ana"], ["accept_terms", "on"]], [{ variantId: 1, qty: 1 }]);
     expect(body).not.toHaveProperty("turnstile_token");
+  });
+});
+
+describe("stripeRedirect", () => {
+  it("follows a checkout.stripe.com URL", () => {
+    expect(stripeRedirect({ redirect_url: "https://checkout.stripe.com/c/pay/cs_test_1" })).toBe("https://checkout.stripe.com/c/pay/cs_test_1");
+  });
+
+  it.each([
+    ["another host", "https://evil.example/pay"],
+    ["a lookalike host", "https://checkout.stripe.com.evil.example/pay"],
+    ["plain http", "http://checkout.stripe.com/c/pay/cs_1"],
+    ["a javascript URL", "javascript:alert(1)"],
+    ["a relative path", "/checkout/success"],
+  ])("ignores %s", (_, url) => {
+    expect(stripeRedirect({ redirect_url: url })).toBeNull();
+  });
+
+  it("ignores a response without redirect_url", () => {
+    expect(stripeRedirect({ number: "Z-1" })).toBeNull();
+    expect(stripeRedirect(null)).toBeNull();
+  });
+});
+
+describe("isOrderSuccess", () => {
+  it("matches the success page with an order token", () => {
+    expect(isOrderSuccess("/checkout/success", "?order=abc")).toBe(true);
+  });
+
+  it.each([
+    ["/checkout/success", ""],
+    ["/checkout/cancel", "?order=abc"],
+    ["/products", "?order=abc"],
+  ])("does not match %s %s", (path, search) => {
+    expect(isOrderSuccess(path, search)).toBe(false);
   });
 });

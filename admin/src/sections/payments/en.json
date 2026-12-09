@@ -18,5 +18,20 @@
   "payments.add": "Add",
   "payments.remove": "Remove",
   "payments.save": "Save",
-  "payments.saved": "Saved."
+  "payments.saved": "Saved.",
+  "payments.stripe.title": "Stripe",
+  "payments.stripe.mode": "Mode",
+  "payments.stripe.key": "Secret key",
+  "payments.stripe.keyHint": "Stored encrypted. Leave empty to keep the current key. Use a restricted key with Checkout, Refunds and Webhook endpoints permissions.",
+  "payments.stripe.enabled": "Enable card payments",
+  "payments.stripe.phone": "Ask for phone",
+  "payments.stripe.promotions": "Allow promotion codes",
+  "payments.stripe.countries": "Shipping countries (ISO codes, comma separated)",
+  "payments.stripe.descriptor": "Statement descriptor (max 22 characters)",
+  "payments.stripe.save": "Save Stripe",
+  "payments.stripe.test": "Test connection",
+  "payments.stripe.connected": "Connection OK.",
+  "payments.stripe.failed": "Connection failed",
+  "payments.stripe.ageText": "Age consent text ({min_age} is replaced; empty uses the Spanish default)",
+  "payments.stripe.termsHint": "Stripe needs your terms of sale URL in its Dashboard (Settings → Public details) for the age checkbox to appear."
 }
