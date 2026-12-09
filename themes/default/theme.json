@@ -1,0 +1,54 @@
+{
+  "name": "default",
+  "settings": [
+    { "key": "accent", "type": "color", "label": "Accent colour", "default": "#2a6f4f" },
+    { "key": "background", "type": "color", "label": "Background", "default": "#ffffff" },
+    { "key": "text", "type": "color", "label": "Text", "default": "#1a1a1a" },
+    { "key": "dark_background", "type": "color", "label": "Background (dark mode)", "default": "#121212" },
+    { "key": "dark_text", "type": "color", "label": "Text (dark mode)", "default": "#f2f2f2" },
+    { "key": "font", "type": "select", "label": "Font", "options": ["system-sans", "system-serif"], "default": "system-sans" }
+  ],
+  "sections": [
+    {
+      "type": "hero",
+      "label": "Hero",
+      "settings": [
+        { "key": "title", "type": "text", "label": "Title", "default": "Welcome" },
+        { "key": "text", "type": "textarea", "label": "Text" },
+        { "key": "image", "type": "image", "label": "Image" },
+        { "key": "image_alt", "type": "text", "label": "Image description" },
+        { "key": "button_label", "type": "text", "label": "Button label", "default": "Shop now" },
+        { "key": "button_url", "type": "url", "label": "Button link", "default": "/products" }
+      ]
+    },
+    {
+      "type": "product_grid",
+      "label": "Product grid",
+      "settings": [
+        { "key": "title", "type": "text", "label": "Title" },
+        { "key": "category", "type": "text", "label": "Category slug (empty = all products)" },
+        { "key": "limit", "type": "number", "label": "Number of products", "default": 8 }
+      ]
+    },
+    {
+      "type": "text_block",
+      "label": "Text block",
+      "settings": [
+        { "key": "title", "type": "text", "label": "Title" },
+        { "key": "text", "type": "textarea", "label": "Text" }
+      ]
+    },
+    {
+      "type": "image_text",
+      "label": "Image and text",
+      "settings": [
+        { "key": "title", "type": "text", "label": "Title" },
+        { "key": "text", "type": "textarea", "label": "Text" },
+        { "key": "image", "type": "image", "label": "Image" },
+        { "key": "image_alt", "type": "text", "label": "Image description" },
+        { "key": "image_position", "type": "select", "label": "Image position", "options": ["left", "right"], "default": "left" }
+      ]
+    }
+  ],
+  "budget": { "page_js_kb": 40, "page_total_kb": 400 }
+}

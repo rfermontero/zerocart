@@ -1,0 +1,6 @@
+<a class="card" href="{{ product.url }}">
+  {% assign image = product.images.first %}
+  {% if image %}<img src="{{ image | image_url: 480 }}" srcset="{{ image | image_srcset }}" sizes="(min-width: 60rem) 25vw, 50vw" alt="{{ image.alt }}" loading="lazy" width="480" height="480">{% endif %}
+  <span class="card-name">{{ product.name }}</span>
+  {% if product.price_cents != null %}<span class="price">{{ product.price_cents | money }}</span>{% endif %}
+</a>
