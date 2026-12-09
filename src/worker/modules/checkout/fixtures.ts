@@ -3,10 +3,12 @@ import type { Env } from "../../env";
 import worker from "../../index";
 import { createSession, SESSION_COOKIE } from "../../lib/session";
 
+export const ORIGIN = "https://shop.test";
+
 export const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 
 export function call(path: string, init: RequestInit = {}, testEnv: Env = env, executionCtx = ctx) {
-  return worker.fetch(new Request(`https://shop.test${path}`, init), testEnv, executionCtx);
+  return worker.fetch(new Request(`${ORIGIN}${path}`, init), testEnv, executionCtx);
 }
 
 export async function adminCookie(): Promise<string> {
@@ -16,7 +18,7 @@ export async function adminCookie(): Promise<string> {
 
 export const json = (method: string, body: unknown, cookie?: string): RequestInit => ({
   method,
-  headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+  headers: { "content-type": "application/json", origin: ORIGIN, ...(cookie ? { cookie } : {}) },
   body: JSON.stringify(body),
 });
 

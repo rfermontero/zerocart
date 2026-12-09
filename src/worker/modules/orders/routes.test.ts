@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { adminCookie, call, json, makeOrder, seedShop } from "../checkout/fixtures";
+import { adminCookie, call, json, makeOrder, ORIGIN, seedShop } from "../checkout/fixtures";
 import { setSetting } from "../../lib/settings";
 
 let cookie: string;
@@ -9,7 +9,8 @@ beforeEach(async () => {
   cookie = await adminCookie();
 });
 
-const admin = (path: string, init: RequestInit = {}) => call(path, { ...init, headers: { ...(init.headers as Record<string, string>), cookie } });
+const admin = (path: string, init: RequestInit = {}) =>
+  call(path, { ...init, headers: { ...(init.headers as Record<string, string>), origin: ORIGIN, cookie } });
 const stock = async (id: number) => (await env.DB.prepare("SELECT stock FROM variants WHERE id = ?").bind(id).first<{ stock: number | null }>())!.stock;
 const status = async (id: number) => (await env.DB.prepare("SELECT status FROM orders WHERE id = ?").bind(id).first<{ status: string }>())!.status;
 
@@ -17,8 +18,8 @@ describe("orders admin API auth", () => {
   it("requires an admin session", async () => {
     expect((await call("/api/orders")).status).toBe(401);
     expect((await call("/api/orders/1")).status).toBe(401);
-    expect((await call("/api/orders/1/mark-paid", { method: "POST" })).status).toBe(401);
-    expect((await call("/api/orders/1/cancel", { method: "POST" })).status).toBe(401);
+    expect((await call("/api/orders/1/mark-paid", { method: "POST", headers: { origin: ORIGIN } })).status).toBe(401);
+    expect((await call("/api/orders/1/cancel", { method: "POST", headers: { origin: ORIGIN } })).status).toBe(401);
   });
 });
 

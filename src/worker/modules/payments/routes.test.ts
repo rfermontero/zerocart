@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { adminCookie, call, json } from "../checkout/fixtures";
+import { adminCookie, call, json, ORIGIN } from "../checkout/fixtures";
 
 const method = { id: "transfer", name: "Bank transfer", instructions_md: "Pay to **ES00**", surcharge_cents: 0, enabled: true };
 const rate = { id: "std", name: "Standard", countries: ["ES"], price_cents: 490 };
@@ -47,7 +47,7 @@ describe("payment settings admin API", () => {
 
   it("rejects malformed JSON", async () => {
     const cookie = await adminCookie();
-    const res = await call("/api/payments/manual", { method: "PUT", headers: { cookie }, body: "{nope" });
+    const res = await call("/api/payments/manual", { method: "PUT", headers: { cookie, origin: ORIGIN }, body: "{nope" });
     expect(res.status).toBe(400);
   });
 
