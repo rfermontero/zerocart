@@ -182,3 +182,42 @@ describe("image theme settings", () => {
     expect(await page("")).toMatch(/<img class="hero-image" src="\/media\/[0-9a-f]{12}\/1-w480\.webp"/);
   });
 });
+
+describe("pages and the age gate", () => {
+  let tmp: string;
+  const build = async (edit: (d: any) => void) => {
+    const exp = JSON.parse(await readFile(fixture("data/site.json"), "utf8"));
+    edit(exp);
+    await mkdir(join(tmp, "data", "images"), { recursive: true });
+    await writeFile(join(tmp, "data", "site.json"), JSON.stringify(exp));
+    await cp(fixture("data/images"), join(tmp, "data", "images"), { recursive: true });
+    return buildSite({ themeDir: fixture("theme"), outDir: join(tmp, "site"), publicDir: join(tmp, "none"), data: join(tmp, "data", "site.json") });
+  };
+  const html = (path: string) => readFile(join(tmp, "site", path, "index.html"), "utf8");
+
+  beforeEach(async () => {
+    tmp = await mkdtemp(join(tmpdir(), "zc-pages-"));
+  });
+  afterEach(async () => {
+    await rm(tmp, { recursive: true, force: true });
+  });
+
+  it("renders a page's Markdown, and raw HTML in it stays escaped", async () => {
+    await build((d) => (d.pages[0].body_md = "## Título\n\n**Negrita** <script>alert(1)</script> [x](javascript:alert(1))"));
+    const page = await html("aviso-legal");
+    expect(page).toContain("<h2>Título</h2>");
+    expect(page).toContain("<strong>Negrita</strong>");
+    expect(page).not.toContain("<script>alert(1)");
+    expect(page).not.toContain("href=\"javascript:");
+  });
+
+  it("marks the html element when the age gate is on", async () => {
+    await build((d) => (d.settings.store = { ...d.settings.store, age_gate: true, min_age: 21 }));
+    expect(await html("")).toContain('<html lang="es" data-zc-age-gate="1" data-zc-min-age="21">');
+  });
+
+  it("leaves the html element alone when the age gate is off", async () => {
+    await build((d) => (d.settings.store = { ...d.settings.store, age_gate: false }));
+    expect(await html("")).not.toContain("data-zc-age-gate");
+  });
+});
