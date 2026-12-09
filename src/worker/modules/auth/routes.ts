@@ -39,6 +39,7 @@ async function openState(env: Env, sealed: string): Promise<OidcState | null> {
 }
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const isEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 async function bootstrapAdmins(env: Env): Promise<void> {
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM admins").first<{ n: number }>();
@@ -97,6 +98,30 @@ app.post("/logout", requireAdmin, async (c) => {
   if (token) await destroySession(c.env.DB, token);
   clearSessionCookie(c);
   return c.json({ ok: true });
+});
+
+app.get("/admins", requireAdmin, async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT email, created_at FROM admins ORDER BY created_at, email").all();
+  return c.json(results);
+});
+
+app.post("/admins", requireAdmin, async (c) => {
+  const body = await c.req.json<{ email?: unknown }>().catch(() => null);
+  const email = typeof body?.email === "string" ? normalizeEmail(body.email) : "";
+  if (!isEmail(email)) return c.json({ error: "invalid_email" }, 400);
+  const res = await c.env.DB.prepare("INSERT OR IGNORE INTO admins (email, created_at) VALUES (?, ?)").bind(email, Date.now()).run();
+  if (!res.meta.changes) return c.json({ error: "already_admin" }, 409);
+  return c.json({ email }, 201);
+});
+
+app.delete("/admins/:email", requireAdmin, async (c) => {
+  const email = normalizeEmail(c.req.param("email"));
+  if (email === c.var.admin.email) return c.json({ error: "cannot_remove_self" }, 409);
+  // The count check is in the same statement so two admins removing each other cannot empty the list.
+  const res = await c.env.DB.prepare("DELETE FROM admins WHERE email = ? AND (SELECT COUNT(*) FROM admins) > 1").bind(email).run();
+  if (res.meta.changes) return c.json({ ok: true });
+  const exists = await c.env.DB.prepare("SELECT 1 FROM admins WHERE email = ?").bind(email).first();
+  return exists ? c.json({ error: "cannot_remove_last_admin" }, 409) : c.json({ error: "not_found" }, 404);
 });
 
 export default app;

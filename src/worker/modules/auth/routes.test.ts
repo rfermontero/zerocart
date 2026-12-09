@@ -266,3 +266,82 @@ describe("POST /api/auth/logout", () => {
     expect((await SELF.fetch(`${ORIGIN}/api/auth/me`, { headers: { cookie } })).status).toBe(200);
   });
 });
+
+describe("admins API", () => {
+  const adminRows = async () =>
+    (await env.DB.prepare("SELECT email FROM admins ORDER BY email").all<{ email: string }>()).results.map((r) => r.email);
+  const api = (path: string, init: RequestInit & { cookie?: string } = {}) =>
+    SELF.fetch(`${ORIGIN}${path}`, {
+      ...init,
+      headers: { origin: ORIGIN, ...(init.cookie ? { cookie: init.cookie } : {}), ...(init.body ? { "content-type": "application/json" } : {}) },
+    });
+
+  it("requires a session for every method", async () => {
+    expect((await api("/api/auth/admins")).status).toBe(401);
+    expect((await api("/api/auth/admins", { method: "POST", body: JSON.stringify({ email: "a@example.com" }) })).status).toBe(401);
+    expect((await api("/api/auth/admins/a%40example.com", { method: "DELETE" })).status).toBe(401);
+  });
+
+  it("lists the admins", async () => {
+    const cookie = await signedInCookie();
+    await env.DB.prepare("INSERT INTO admins (email, created_at) VALUES (?, ?)").bind("second@example.com", Date.now()).run();
+    const res = await api("/api/auth/admins", { cookie });
+    expect((await res.json() as { email: string }[]).map((a) => a.email)).toEqual([owner, "second@example.com"]);
+  });
+
+  it("adds a normalised email and returns 201", async () => {
+    const cookie = await signedInCookie();
+    const res = await api("/api/auth/admins", { method: "POST", cookie, body: JSON.stringify({ email: " New@Example.com " }) });
+    expect(res.status).toBe(201);
+    expect(await adminRows()).toEqual(["new@example.com", owner]);
+  });
+
+  it.each([
+    ["a malformed email", { email: "not-an-email" }],
+    ["a missing email", {}],
+    ["a non-string email", { email: 42 }],
+  ])("rejects %s with 400", async (_name, body) => {
+    const cookie = await signedInCookie();
+    const res = await api("/api/auth/admins", { method: "POST", cookie, body: JSON.stringify(body) });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 409 when the email is already an admin", async () => {
+    const cookie = await signedInCookie();
+    const res = await api("/api/auth/admins", { method: "POST", cookie, body: JSON.stringify({ email: owner.toUpperCase() }) });
+    expect(res.status).toBe(409);
+  });
+
+  it("removes another admin, whose session stops working", async () => {
+    const cookie = await signedInCookie();
+    const otherCookie = await signedInCookie("second@example.com");
+    const res = await api(`/api/auth/admins/${encodeURIComponent("second@example.com")}`, { method: "DELETE", cookie });
+    expect(res.status).toBe(200);
+    expect(await adminRows()).toEqual([owner]);
+    expect((await api("/api/auth/me", { cookie: otherCookie })).status).toBe(401);
+  });
+
+  it("refuses to remove yourself", async () => {
+    const cookie = await signedInCookie();
+    const res = await api(`/api/auth/admins/${encodeURIComponent(owner)}`, { method: "DELETE", cookie });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "cannot_remove_self" });
+    expect(await adminRows()).toEqual([owner]);
+  });
+
+  it("returns 404 when removing an email that is not an admin", async () => {
+    const cookie = await signedInCookie();
+    const res = await api(`/api/auth/admins/${encodeURIComponent("ghost@example.com")}`, { method: "DELETE", cookie });
+    expect(res.status).toBe(404);
+  });
+
+  it("never leaves the allowlist empty when two admins remove each other at once", async () => {
+    const cookie = await signedInCookie();
+    const otherCookie = await signedInCookie("second@example.com");
+    await Promise.all([
+      api(`/api/auth/admins/${encodeURIComponent("second@example.com")}`, { method: "DELETE", cookie }),
+      api(`/api/auth/admins/${encodeURIComponent(owner)}`, { method: "DELETE", cookie: otherCookie }),
+    ]);
+    expect((await adminRows()).length).toBeGreaterThanOrEqual(1);
+  });
+});
