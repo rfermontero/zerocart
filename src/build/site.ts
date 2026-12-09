@@ -4,7 +4,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve, sep } from "node:path";
 import { buildAssets } from "./assets";
-import { prepare, type ExportData, type MediaFile, type Site } from "./data";
+import { isSafeTarget, prepare, type ExportData, type MediaFile, type Site } from "./data";
 import { createEngine } from "./liquid";
 import { parseSchema, type ThemeSchema } from "./theme-schema";
 
@@ -76,7 +76,21 @@ export function withCsp(html: string): string {
 }
 const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function targetsOf(site: Site): Target[] {
+// Paths that belong to the Worker, the admin or the storefront's own assets.
+const RESERVED = ["admin", "api", "_zc", "assets", "media"];
+function assertNotReserved(url: string): void {
+  if (RESERVED.includes(url.split("/")[1])) throw new Error(`route ${url} is reserved (admin, api, _zc, assets, media)`);
+}
+
+// A page template name only picks page.<name>.liquid from the theme; anything else falls back to page.liquid.
+function pageTemplate(name: string | null, themeDir: string, warnings: string[]): string {
+  if (!name) return "page";
+  if (/^[a-z0-9_-]+$/.test(name) && existsSync(join(themeDir, "templates", `page.${name}.liquid`))) return `page.${name}`;
+  warnings.push(`page template "${name}" is not in the theme: using page.liquid`);
+  return "page";
+}
+
+function targetsOf(site: Site, themeDir: string, warnings: string[]): Target[] {
   const { routes } = site;
   return [
     { url: "/", template: "index", ctx: {}, sitemap: true },
@@ -87,7 +101,7 @@ function targetsOf(site: Site): Target[] {
     { url: routes.checkout_cancel, template: "checkout", ctx: { checkout_status: "cancel" }, sitemap: false },
     ...site.products.map((product) => ({ url: product.url, template: "product", ctx: { product }, sitemap: true })),
     ...site.categories.map((category) => ({ url: category.url, template: "category", ctx: { category }, sitemap: true })),
-    ...site.pages.map((page) => ({ url: page.url, template: page.template ? `page.${page.template}` : "page", ctx: { page }, sitemap: true })),
+    ...site.pages.map((page) => ({ url: page.url, template: pageTemplate(page.template, themeDir, warnings), ctx: { page }, sitemap: true })),
     { url: "/404.html", template: "404", ctx: {}, sitemap: false },
   ];
 }
@@ -156,7 +170,7 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
     exp = JSON.parse(await readFile(dataFile, "utf8"));
     fetchImage = (m) => readFile(join(dirname(dataFile), "images", `${m.id}-${m.kind}`));
   }
-  const site = prepare(exp, theme.schema);
+  const site = prepare(exp, theme.schema, warnings);
 
   await prepareOut(outDir, [resolve(opts.themeDir), publicDir]);
   const publicHeaders = existsSync(join(publicDir, "_headers")) ? await readFile(join(publicDir, "_headers"), "utf8") : "";
@@ -185,7 +199,9 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   const base = site.store.url?.replace(/\/$/, "");
   const seen = new Set<string>();
   const sitemap: string[] = [];
-  for (const target of targetsOf(site)) {
+  for (const items of Object.values(site.menus)) for (const item of items) if (item.url.startsWith("/")) assertNotReserved(item.url);
+  for (const target of targetsOf(site, opts.themeDir, warnings)) {
+    assertNotReserved(target.url);
     if (seen.has(target.url)) throw new Error(`two pages share the route ${target.url}`);
     seen.add(target.url);
     const ctx = {
@@ -221,11 +237,14 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
     `User-agent: *\nDisallow: /admin/\n${base ? `Sitemap: ${base}/sitemap.xml\n` : ""}`,
   );
 
+  for (const { from } of site.redirects) if (from.startsWith("/")) assertNotReserved(from);
+  // _redirects has no wildcards, placeholders or protocol-relative targets, and fails past 2000 lines.
   const redirects = site.redirects.filter(({ from, to }) => {
-    const valid = from.startsWith("/") && (to.startsWith("/") || to.startsWith("https://")) && !/\s/.test(from + to);
-    if (!valid) warnings.push(`skipped invalid redirect ${from} → ${to}`);
+    const valid = from.startsWith("/") && !/[*:]|\/\/|\s/.test(from) && isSafeTarget(to) && !/\s/.test(to);
+    if (!valid) warnings.push(`dropped redirect ${from} → ${to}: unsupported source or target`);
     return valid;
   });
+  if (redirects.length > 2000) warnings.push(`${redirects.length} redirects: Cloudflare reads at most 2000 from _redirects`);
   await writeFile(join(outDir, "_redirects"), redirects.map((r) => `${r.from} ${r.to} 301\n`).join(""));
   const immutable = "  Cache-Control: public, max-age=31536000, immutable";
   const global = [

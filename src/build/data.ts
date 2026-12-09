@@ -112,7 +112,10 @@ function customValues(custom: Record<string, unknown>, fields: Field[], images: 
 const fill = (route: string, slug: string) => route.replace(":slug", encodeURIComponent(slug));
 const extOf = (mime: string) => mime.split("/")[1].split("+")[0].replace("jpeg", "jpg");
 
-export function prepare(exp: ExportData, schema: ThemeSchema): Site {
+// Targets a theme may link to: an absolute http(s) URL or a single-slash path (never //host or /\\host).
+export const isSafeTarget = (value: string): boolean => /^https?:\/\/\S+$/.test(value) || /^\/(?![/\\])\S*$/.test(value);
+
+export function prepare(exp: ExportData, schema: ThemeSchema, warnings: string[] = []): Site {
   const setting = <T>(key: string, fallback: T): T => (exp.settings[key] ?? fallback) as T;
   const routes = { ...DEFAULT_ROUTES };
   for (const [name, route] of Object.entries(setting<Record<string, unknown>>("routes", {}))) {
@@ -186,7 +189,11 @@ export function prepare(exp: ExportData, schema: ThemeSchema): Site {
       handle,
       (Array.isArray(items) ? items : [])
         .filter((item) => isObject(item) && typeof item.type === "string" && item.type in menuUrl)
-        .map((item) => ({ label: String(item.label), url: menuUrl[item.type as string](String(item.value)) })),
+        .map((item) => ({ label: String(item.label), url: menuUrl[item.type as string](String(item.value)) }))
+        .filter((item) => {
+          if (!isSafeTarget(item.url)) warnings.push(`menu ${handle}: dropped the unsafe link ${item.url}`);
+          return isSafeTarget(item.url);
+        }),
     ]),
   );
 

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -58,5 +58,82 @@ describe("buildSite rendering", () => {
 
   it("refuses to build into the working directory", async () => {
     await expect(build({ outDir: process.cwd() })).rejects.toThrow("refusing to build");
+  });
+});
+
+describe("generated URLs", () => {
+  let tmp: string;
+  const data = async (edit: (d: any) => void) => {
+    const exp = JSON.parse(await readFile(fixture("data/site.json"), "utf8"));
+    edit(exp);
+    await mkdir(join(tmp, "data", "images"), { recursive: true });
+    await writeFile(join(tmp, "data", "site.json"), JSON.stringify(exp));
+    await cp(fixture("data/images"), join(tmp, "data", "images"), { recursive: true });
+    return join(tmp, "data", "site.json");
+  };
+  const build = async (edit: (d: any) => void, themeDir = fixture("theme")) =>
+    buildSite({ themeDir, outDir: join(tmp, "site"), publicDir: join(tmp, "none"), data: await data(edit) });
+
+  beforeEach(async () => {
+    tmp = await mkdtemp(join(tmpdir(), "zc-urls-"));
+  });
+  afterEach(async () => {
+    await rm(tmp, { recursive: true, force: true });
+  });
+
+  it.each(["admin", "api", "_zc", "assets", "media"])("refuses a page that would live under /%s", async (slug) => {
+    await expect(build((d) => (d.pages[0].slug = slug))).rejects.toThrow("reserved");
+  });
+
+  it("refuses a redirect whose source is a reserved path", async () => {
+    await expect(build((d) => (d.redirects = [{ from_path: "/api/x", to_path: "/cart" }]))).rejects.toThrow("reserved");
+  });
+
+  it.each([
+    ["javascript:alert(1)", "javascript:alert(1)"],
+    ["data:text/html,x", "data:text/html,x"],
+    ["//evil.example/x", "//evil.example/x"],
+    ["/\\evil.example", "/\\evil.example"],
+  ])("drops the unsafe menu link %s", async (_label, value) => {
+    const warnings = (await build((d) => (d.settings.menus.header = [{ label: "x", type: "url", value }]))).warnings;
+    expect(warnings.some((w) => w.includes("menu"))).toBe(true);
+    expect(await readFile(join(tmp, "site", "index.html"), "utf8")).not.toContain(value);
+  });
+
+  it("keeps https and single-slash relative menu links", async () => {
+    await build((d) => (d.settings.menus.header = [{ label: "Web", type: "url", value: "https://otra.example/x" }, { label: "Local", type: "url", value: "/cart" }]));
+    const html = await readFile(join(tmp, "site", "index.html"), "utf8");
+    expect(html).toContain('href="https://otra.example/x"');
+    expect(html).toContain('href="/cart"');
+  });
+
+  it("drops redirects with wildcards, placeholders or double slashes, and unsafe targets", async () => {
+    const report = await build(
+      (d) =>
+        (d.redirects = [
+          { from_path: "/a/*", to_path: "/cart" },
+          { from_path: "/b/:id", to_path: "/cart" },
+          { from_path: "//c", to_path: "/cart" },
+          { from_path: "/d", to_path: "javascript:alert(1)" },
+          { from_path: "/e", to_path: "https://otra.example/e" },
+        ]),
+    );
+    const redirects = await readFile(join(tmp, "site", "_redirects"), "utf8");
+    expect(redirects.trim()).toBe("/e https://otra.example/e 301");
+    expect(report.warnings.filter((w) => w.includes("redirect")).length).toBe(4);
+  });
+
+  it("warns above 2000 redirects", async () => {
+    const many = Array.from({ length: 2001 }, (_, i) => ({ from_path: `/r${i}`, to_path: "/cart" }));
+    const report = await build((d) => (d.redirects = many));
+    expect(report.warnings.some((w) => w.includes("2000"))).toBe(true);
+  });
+
+  it("falls back to page.liquid, with a warning, for an unsafe or missing page template", async () => {
+    const report = await build((d) => (d.pages[0].template = "../layout"));
+    expect(report.warnings.some((w) => w.includes("template"))).toBe(true);
+    expect(await readFile(join(tmp, "site", "aviso-legal", "index.html"), "utf8")).toContain("Texto legal");
+    const missing = await build((d) => (d.pages[0].template = "legal"));
+    expect(missing.warnings.some((w) => w.includes("legal"))).toBe(true);
   });
 });
