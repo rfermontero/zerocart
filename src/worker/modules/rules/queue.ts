@@ -1,18 +1,27 @@
 import type { Env } from "../../env";
 import { deliver, loadOrder, PermanentError } from "./actions";
 import type { OrderEvent, RuleAction } from "./config";
+import { secondsUntilStoreOpens } from "./hours";
 
 export const MAX_ATTEMPTS = 5;
 const backoffSeconds = (attempts: number) => 60 * 2 ** (attempts - 1);
 
 // One delivery attempt. Returns the retry delay in seconds, or null when the run is final.
+// At-least-once: the attempt is counted before the send, so a crash mid-send may repeat it on redelivery.
 export async function runAction(env: Env, runId: number, maxAttempts: number): Promise<number | null> {
-  const run = await env.DB.prepare("SELECT order_id, rule_id, status, attempts FROM action_runs WHERE id = ?")
+  const run = await env.DB.prepare("SELECT order_id, rule_id FROM action_runs WHERE id = ?")
     .bind(runId)
-    .first<{ order_id: number; rule_id: number | null; status: string; attempts: number }>();
-  if (!run || run.status === "sent" || run.status === "failed") return null;
+    .first<{ order_id: number; rule_id: number | null }>();
+  if (!run) return null;
 
-  const attempts = run.attempts + 1;
+  const claimed = await env.DB.prepare(
+    "UPDATE action_runs SET status = 'retrying', attempts = attempts + 1, updated_at = ? WHERE id = ? AND status IN ('queued', 'retrying') RETURNING attempts",
+  )
+    .bind(Date.now(), runId)
+    .first<{ attempts: number }>();
+  if (!claimed) return null;
+  const attempts = claimed.attempts;
+
   const rule =
     run.rule_id === null
       ? null
@@ -45,12 +54,23 @@ async function record(db: D1Database, runId: number, status: string, attempts: n
     .run();
 }
 
+// Seconds to wait while the store is closed for a rule that respects hours. Re-checked on every delivery,
+// so a closure longer than Queues' 12 h delay is simply waited out in steps.
+async function holdSeconds(env: Env, runId: number): Promise<number> {
+  const row = await env.DB.prepare("SELECT r.respect_hours FROM action_runs a JOIN order_rules r ON r.id = a.rule_id WHERE a.id = ?")
+    .bind(runId)
+    .first<{ respect_hours: number }>();
+  return row?.respect_hours ? secondsUntilStoreOpens(env.DB) : 0;
+}
+
 export async function handleRuleQueue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
   await Promise.all(
     batch.messages.map(async (msg) => {
       const runId = (msg.body as { runId?: unknown } | null)?.runId;
       if (typeof runId !== "number") return msg.ack();
       try {
+        const hold = await holdSeconds(env, runId);
+        if (hold > 0) return msg.retry({ delaySeconds: hold });
         const delay = await runAction(env, runId, MAX_ATTEMPTS);
         if (delay === null) msg.ack();
         else msg.retry({ delaySeconds: delay });

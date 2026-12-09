@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setSetting } from "../../lib/settings";
 import { handleRuleQueue } from "./queue";
 import { insertOrder, insertRule, insertRun, runRow } from "./fixtures";
 

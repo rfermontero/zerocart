@@ -1,3 +1,5 @@
+import { getSetting } from "../../lib/settings";
+
 export type Hours = { open: string; close: string; tz: string };
 
 const MAX_DELAY_SECONDS = 12 * 3600; // Queues' maximum delaySeconds
@@ -34,4 +36,15 @@ export function secondsUntilOpen(date: Date, hours: Hours): number {
   const drift = mod(open - minutesOfDay(new Date(target), hours.tz) + DAY / 2, DAY) - DAY / 2;
   const seconds = Math.ceil((target + drift * 60_000 - date.getTime()) / 1000);
   return Math.min(seconds, MAX_DELAY_SECONDS);
+}
+
+// 0 when no window is set or it cannot be evaluated: sending now beats losing the notification.
+export async function secondsUntilStoreOpens(db: D1Database): Promise<number> {
+  try {
+    const hours = await getSetting<Hours | null>(db, "hours", null);
+    return hours ? secondsUntilOpen(new Date(), hours) : 0;
+  } catch (err) {
+    console.error("opening hours cannot be evaluated, sending now", err);
+    return 0;
+  }
 }

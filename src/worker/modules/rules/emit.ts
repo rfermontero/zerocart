@@ -1,7 +1,6 @@
 import type { Env } from "../../env";
-import { getSetting } from "../../lib/settings";
 import type { OrderEvent } from "./config";
-import { type Hours, secondsUntilOpen } from "./hours";
+import { secondsUntilStoreOpens } from "./hours";
 import { runAction } from "./queue";
 
 export type { OrderEvent } from "./config";
@@ -19,8 +18,7 @@ export async function emitOrderEvent(
       .all<{ id: number; respect_hours: number }>();
     if (rules.length === 0) return;
 
-    const hours = await getSetting<Hours | null>(env.DB, "hours", null);
-    const openIn = hours ? secondsUntilOpen(new Date(), hours) : 0;
+    const openIn = rules.some((r) => r.respect_hours) ? await secondsUntilStoreOpens(env.DB) : 0;
     const now = Date.now();
     const inserted = await env.DB.batch(
       rules.map((r) =>
