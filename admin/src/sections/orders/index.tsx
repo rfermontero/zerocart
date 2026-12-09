@@ -1,5 +1,131 @@
+import { useEffect, useState } from "preact/hooks";
+import { api } from "../../api";
 import { t } from "../../i18n";
 
+const STATUSES = ["awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review", "pending"];
+
+type Row = { id: number; number: string; status: string; payment_method: string; customer_name: string; total_cents: number; currency: string; after_hours: number; created_at: number };
+type Detail = {
+  order: Record<string, any> & { shipping: Record<string, string> | null };
+  items: { name: string; options: string; unit_price_cents: number; quantity: number }[];
+};
+
+const money = (cents: number, currency: string) => `${(cents / 100).toFixed(2)} ${currency}`;
+
 export default function Section() {
-  return <p>{t("orders.placeholder")}</p>;
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [list, setList] = useState<{ orders: Row[]; total: number } | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [tracking, setTracking] = useState("");
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const limit = 20;
+
+  const load = () =>
+    api<{ orders: Row[]; total: number }>(`/api/orders?page=${page}&limit=${limit}${status ? `&status=${status}` : ""}`)
+      .then(setList)
+      .catch((e) => setError(String(e)));
+
+  const open = (id: number) => {
+    setCopied(false);
+    api<Detail>(`/api/orders/${id}`).then(setDetail).catch((e) => setError(String(e)));
+  };
+
+  const act = (path: string, body?: unknown) =>
+    api(`/api/orders/${detail!.order.id}/${path}`, { method: "POST", body: body ? JSON.stringify(body) : undefined })
+      .then(() => {
+        setError("");
+        open(detail!.order.id);
+        load();
+      })
+      .catch((e) => setError(String(e)));
+
+  useEffect(() => {
+    load();
+  }, [status, page]);
+
+  const message = (o: Detail["order"]) =>
+    `${t("orders.mail.hello")} ${o.customer_name},\n\n${t("orders.mail.body")} ${o.number}: ${money(o.total_cents, o.currency)}.\n`;
+
+  return (
+    <div>
+      <h2>{t("orders.title")}</h2>
+      <label>
+        {t("orders.filter")}{" "}
+        <select value={status} onChange={(e) => { setStatus((e.target as HTMLSelectElement).value); setPage(1); }}>
+          <option value="">{t("orders.all")}</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>{t(`orders.status.${s}`)}</option>
+          ))}
+        </select>
+      </label>
+      {error && <p role="alert">{error}</p>}
+      {list && (
+        <table>
+          <thead>
+            <tr><th>{t("orders.number")}</th><th>{t("orders.customer")}</th><th>{t("orders.status")}</th><th>{t("orders.total")}</th></tr>
+          </thead>
+          <tbody>
+            {list.orders.map((o) => (
+              <tr key={o.id} onClick={() => open(o.id)} style={{ cursor: "pointer" }}>
+                <td>{o.number}{o.after_hours ? " ⏰" : ""}</td>
+                <td>{o.customer_name}</td>
+                <td>{t(`orders.status.${o.status}`)}</td>
+                <td>{money(o.total_cents, o.currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {list && (
+        <p>
+          <button disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("orders.prev")}</button>{" "}
+          {page} / {Math.max(1, Math.ceil(list.total / limit))}{" "}
+          <button disabled={page * limit >= list.total} onClick={() => setPage(page + 1)}>{t("orders.next")}</button>
+        </p>
+      )}
+      {detail && (
+        <section>
+          <h3>{detail.order.number} · {t(`orders.status.${detail.order.status}`)}</h3>
+          <p>{detail.order.customer_name} · {detail.order.email} · {detail.order.phone}</p>
+          <p>
+            {detail.order.shipping && [detail.order.shipping.line1, detail.order.shipping.line2, detail.order.shipping.postal_code, detail.order.shipping.city, detail.order.shipping.country].filter(Boolean).join(", ")}
+          </p>
+          <ul>
+            {detail.items.map((i, n) => (
+              <li key={n}>{i.quantity} × {i.name} {i.options !== "{}" ? i.options : ""} — {money(i.unit_price_cents, detail.order.currency)}</li>
+            ))}
+          </ul>
+          <p>
+            {t("orders.total")}: {money(detail.order.total_cents, detail.order.currency)} ({t("orders.shipping")} {money(detail.order.shipping_cents, detail.order.currency)}, {t("orders.surcharge")} {money(detail.order.surcharge_cents, detail.order.currency)})
+          </p>
+          {detail.order.tracking && <p>{t("orders.tracking")}: {detail.order.tracking}</p>}
+          <p>
+            {detail.order.status === "awaiting_payment" && <button onClick={() => act("mark-paid")}>{t("orders.markPaid")}</button>}
+            {detail.order.status === "paid" && (
+              <>
+                <input placeholder={t("orders.trackingPlaceholder")} value={tracking} onInput={(e) => setTracking((e.target as HTMLInputElement).value)} />{" "}
+                <button onClick={() => act("mark-shipped", { tracking: tracking || undefined })}>{t("orders.markShipped")}</button>
+              </>
+            )}{" "}
+            {["awaiting_payment", "paid"].includes(detail.order.status) && (
+              <button onClick={() => confirm(t("orders.confirmCancel")) && act("cancel")}>{t("orders.cancel")}</button>
+            )}
+          </p>
+          <p>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(`To: ${detail.order.email}\nSubject: ${detail.order.number}\n\n${message(detail.order)}`);
+                setCopied(true);
+              }}
+            >
+              {t("orders.copyEmail")}
+            </button>{" "}
+            {copied && <span>{t("orders.copied")}</span>}
+          </p>
+        </section>
+      )}
+    </div>
+  );
 }

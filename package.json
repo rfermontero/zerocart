@@ -10,11 +10,12 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "build:admin": "node scripts/build-admin.mjs",
-    "prepare": "npm run build:admin",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p admin/tsconfig.json",
+    "build:admin": "node scripts/build-admin.mjs && npm run build:client",
+    "prepare": "npm run build:admin && npm run build:cli",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p admin/tsconfig.json && tsc --noEmit -p src/client/tsconfig.json",
     "test": "vitest run",
     "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
+    "build:client": "esbuild src/client/zc.ts --bundle --minify --target=es2020 --format=iife --outfile=dist/site/_zc/zc.js",
     "build:cli": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/cli/zerocart.mjs",
     "build:site": "npm run build:cli && node dist/cli/zerocart.mjs build --theme test/fixtures/theme --data test/fixtures/data/site.json"
   },

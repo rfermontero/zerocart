@@ -8,6 +8,7 @@ import { createSession, SESSION_COOKIE } from "./session";
 const admin = "owner@example.com";
 const app = new Hono<AppEnv>();
 app.get("/protected", requireAdmin, (c) => c.json({ email: c.var.admin.email }));
+app.post("/protected", requireAdmin, (c) => c.json({ ok: true }));
 
 const request = (token?: string) =>
   app.request("/protected", { headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {} }, env);
@@ -47,5 +48,34 @@ describe("requireAdmin", () => {
     const token = await createSession(env.DB, admin);
     const tampered = (token[0] === "A" ? "B" : "A") + token.slice(1);
     expect((await request(tampered)).status).toBe(401);
+  });
+
+  it("rejects a state-changing request without an Origin header with 403", async () => {
+    await addAdmin();
+    const token = await createSession(env.DB, admin);
+    const res = await app.request("/protected", { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${token}` } }, env);
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects a state-changing request from another origin with 403", async () => {
+    await addAdmin();
+    const token = await createSession(env.DB, admin);
+    const res = await app.request(
+      "/protected",
+      { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${token}`, origin: "https://evil.example" } },
+      env,
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("accepts a state-changing request whose Origin is the request's own origin", async () => {
+    await addAdmin();
+    const token = await createSession(env.DB, admin);
+    const res = await app.request(
+      "/protected",
+      { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${token}`, origin: "http://localhost" } },
+      env,
+    );
+    expect(res.status).toBe(200);
   });
 });
