@@ -4,6 +4,7 @@ import type { Env } from "../../env";
 import { createSession, SESSION_COOKIE } from "../../lib/session";
 import { setSetting } from "../../lib/settings";
 import pages from "./routes";
+import { movedRedirects } from "./urls";
 
 let cookie: string;
 
@@ -274,5 +275,38 @@ describe("legal page drafts", () => {
     const rows = await bodies();
     expect(rows).toHaveLength(5);
     expect(rows.find((r) => r.slug === "aviso-legal")).toMatchObject({ title: "Mi aviso", body_md: "Propio", status: "published" });
+  });
+});
+
+describe("moves never form loops, chains or overwrite manual redirects", () => {
+  const redirects = async () => (await env.DB.prepare("SELECT from_path, to_path, source FROM redirects ORDER BY from_path").all()).results;
+
+  it("a page that returns to its old slug drops the redirect that pointed away", async () => {
+    const created = await json(await call("POST", "/", page({ slug: "uno" })));
+    await call("PUT", `/${created.id}`, page({ slug: "dos" }));
+    await call("PUT", `/${created.id}`, page({ slug: "uno" }));
+    expect(await redirects()).toEqual([{ from_path: "/dos", to_path: "/uno", source: "auto" }]);
+  });
+
+  it("a chain of moves ends at the last URL", async () => {
+    const created = await json(await call("POST", "/", page({ slug: "uno" })));
+    await call("PUT", `/${created.id}`, page({ slug: "dos" }));
+    await call("PUT", `/${created.id}`, page({ slug: "tres" }));
+    expect(await redirects()).toEqual([
+      { from_path: "/dos", to_path: "/tres", source: "auto" },
+      { from_path: "/uno", to_path: "/tres", source: "auto" },
+    ]);
+  });
+
+  it("a page cannot move onto a URL a manual redirect owns", async () => {
+    await call("POST", "/redirects", { from: "/tres", to: "/cart" });
+    const created = await json(await call("POST", "/", page({ slug: "uno" })));
+    expect((await call("PUT", `/${created.id}`, page({ slug: "tres" }))).status).toBe(422);
+  });
+
+  it("the move helper never overwrites a manual redirect", async () => {
+    await env.DB.prepare("INSERT INTO redirects (from_path, to_path, source, created_at) VALUES ('/aviso', '/cart', 'manual', 1)").run();
+    await env.DB.batch(movedRedirects(env.DB, "/aviso", "/legal"));
+    expect(await redirects()).toEqual([{ from_path: "/aviso", to_path: "/cart", source: "manual" }]);
   });
 });

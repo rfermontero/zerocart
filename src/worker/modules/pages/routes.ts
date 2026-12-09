@@ -7,15 +7,15 @@ import { fail, InvalidInput, isObject, oneOf, optText, slug, text } from "../cat
 import { LEGAL_PAGES, REVIEW_NOTE, fillLegal } from "./legal";
 import { parseMenus } from "./menus";
 import { parseHours, parseRoutes, parseStore } from "./store";
-import { assertNoRedirectAt, currentRoutes, movedRedirect, parseRedirect, reservedSlugs, routeUrl } from "./urls";
+import { claimUrl, currentRoutes, liveUrls, movedRedirects, parseRedirect, reservedSlugs, routeUrl } from "./urls";
 
 const PAGE_COLUMNS = "id, slug, title, body_md, template, status, seo_title, seo_description, updated_at";
 const MAX_BODY_BYTES = 100 * 1024;
 
-export function parsePage(body: unknown, reserved: Set<string>) {
+export function parsePage(body: unknown, reserved: Set<string>, current?: string) {
   if (!isObject(body)) fail("body must be an object");
   const pageSlug = slug(body.slug);
-  if (reserved.has(pageSlug)) fail(`slug ${pageSlug} is reserved`);
+  if (reserved.has(pageSlug) && pageSlug !== current) fail(`slug ${pageSlug} is reserved`);
   if (typeof body.body_md !== "string" && body.body_md != null) fail("body_md must be a string");
   const bodyMd = body.body_md ?? "";
   if (new TextEncoder().encode(bodyMd).length > MAX_BODY_BYTES) fail("body_md must be at most 100 KB");
@@ -53,35 +53,34 @@ pages.post("/", async (c) => {
   const db = c.env.DB;
   const routes = await currentRoutes(db);
   const input = parsePage(await c.req.json<unknown>(), reservedSlugs(routes));
-  await assertNoRedirectAt(db, routeUrl(routes.page, input.slug));
-  const row = await db
-    .prepare(
-      `INSERT INTO pages (slug, title, body_md, template, status, seo_title, seo_description, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${PAGE_COLUMNS}`,
-    )
-    .bind(input.slug, input.title, input.body_md, input.template, input.status, input.seo_title, input.seo_description, Date.now())
-    .first();
-  return c.json(row, 201);
+  const stmts = input.status === "published" ? await claimUrl(db, routeUrl(routes.page, input.slug)) : [];
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO pages (slug, title, body_md, template, status, seo_title, seo_description, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${PAGE_COLUMNS}`,
+      )
+      .bind(input.slug, input.title, input.body_md, input.template, input.status, input.seo_title, input.seo_description, Date.now()),
+  );
+  return c.json((await db.batch(stmts)).at(-1)!.results[0], 201);
 });
 
 pages.put("/:id{[0-9]+}", async (c) => {
   const db = c.env.DB;
   const id = Number(c.req.param("id"));
   const routes = await currentRoutes(db);
-  const input = parsePage(await c.req.json<unknown>(), reservedSlugs(routes));
   const old = await db.prepare("SELECT slug, status FROM pages WHERE id = ?").bind(id).first<{ slug: string; status: string }>();
   if (!old) return c.json({ error: "not found" }, 404);
+  const input = parsePage(await c.req.json<unknown>(), reservedSlugs(routes), old.slug);
+  const url = routeUrl(routes.page, input.slug);
   const stmts: D1PreparedStatement[] = [];
-  if (old.slug !== input.slug) {
-    await assertNoRedirectAt(db, routeUrl(routes.page, input.slug));
-    if (old.status === "published") stmts.push(movedRedirect(db, routeUrl(routes.page, old.slug), routeUrl(routes.page, input.slug)));
-  }
+  if (input.status === "published" && (old.slug !== input.slug || old.status !== "published")) stmts.push(...(await claimUrl(db, url)));
+  if (old.status === "published" && old.slug !== input.slug) stmts.push(...movedRedirects(db, routeUrl(routes.page, old.slug), url));
   stmts.push(
     db
       .prepare(`UPDATE pages SET slug = ?, title = ?, body_md = ?, template = ?, status = ?, seo_title = ?, seo_description = ?, updated_at = ? WHERE id = ? RETURNING ${PAGE_COLUMNS}`)
       .bind(input.slug, input.title, input.body_md, input.template, input.status, input.seo_title, input.seo_description, Date.now(), id),
   );
-  const results = await db.batch(stmts);
-  return c.json(results[results.length - 1].results[0]);
+  return c.json((await db.batch(stmts)).at(-1)!.results[0]);
 });
 
 // Creates the Spanish legal pages as drafts. Slugs that already exist are skipped, so running it twice is harmless.
@@ -151,6 +150,7 @@ pages.post("/redirects", async (c) => {
   const body = await c.req.json<Record<string, unknown>>();
   if (!isObject(body)) fail("body must be an object");
   const { from, to } = parseRedirect(body);
+  if ((await liveUrls(c.env.DB)).has(from)) fail(`${from} is a live page`);
   const row = await c.env.DB
     .prepare("INSERT INTO redirects (from_path, to_path, source, created_at) VALUES (?, ?, 'manual', ?) RETURNING from_path, to_path, source, created_at")
     .bind(from, to, Date.now())
