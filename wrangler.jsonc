@@ -24,8 +24,10 @@
     "crons": ["0 3 * * *"],
   },
   // "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "zerocart-images" }],
-  // "queues": {
-  //   "producers": [{ "binding": "ACTIONS", "queue": "zerocart-actions" }],
-  //   "consumers": [{ "queue": "zerocart-actions" }],
-  // },
+  "queues": {
+    "producers": [{ "binding": "ACTIONS", "queue": "zerocart-actions" }],
+    // max_retries above the 5 attempts rules/queue.ts allows, so the handler decides when to give up.
+    "consumers": [{ "queue": "zerocart-actions", "max_retries": 10 }],
+  },
+  "send_email": [{ "name": "EMAIL" }],
 }
