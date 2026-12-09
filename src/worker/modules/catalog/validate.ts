@@ -8,7 +8,7 @@ export type FieldDef = {
 };
 
 const MAX_CUSTOM_BYTES = 16 * 1024;
-const MAX_LENGTH: Record<"text" | "textarea" | "image", number> = { text: 500, textarea: 5000, image: 2048 };
+const MAX_LENGTH: Record<"text" | "textarea", number> = { text: 500, textarea: 5000 };
 
 export function fail(message: string): never {
   throw new InvalidInput(message);
@@ -73,11 +73,14 @@ export function customFields(input: unknown, schema: FieldDef[] | null): Record<
         if (f.required) fail(`custom.${f.key} is required`);
         continue;
       }
+      // an image is the id of an image row (existence is checked when saving); never a URL, so no script or data: URL reaches the theme
       const valid =
-        typeof v === "string" &&
-        (f.type === "color" ? /^#[0-9a-fA-F]{6}$/.test(v) : f.type === "select" ? !!f.options?.includes(v) : v.length <= MAX_LENGTH[f.type]);
+        f.type === "image"
+          ? typeof v === "number" && Number.isSafeInteger(v) && v > 0
+          : typeof v === "string" &&
+            (f.type === "color" ? /^#[0-9a-fA-F]{6}$/.test(v) : f.type === "select" ? !!f.options?.includes(v) : v.length <= MAX_LENGTH[f.type]);
       if (!valid) fail(`custom.${f.key} is not a valid ${f.type}`);
-      out[f.key] = v as string;
+      out[f.key] = v as string | number;
     }
   } else {
     for (const [key, v] of Object.entries(values)) {

@@ -24,6 +24,7 @@ export type ProductInput = {
   vat_rate_bp: number;
   min_age: number | null;
   custom: Record<string, string | number | boolean>;
+  image_ids: number[];
   seo_title: string | null;
   seo_description: string | null;
   category_ids: number[];
@@ -38,6 +39,7 @@ export async function productFieldSchema(db: D1Database): Promise<FieldDef[] | n
 export function parseProduct(body: unknown, schema: FieldDef[] | null): ProductInput {
   if (!isObject(body)) fail("body must be an object");
   const { variants, category_ids: categoryIds = [] } = body;
+  const custom = customFields(body.custom, schema);
   if (!Array.isArray(variants) || variants.length < 1 || variants.length > MAX_VARIANTS) {
     fail(`variants must have 1 to ${MAX_VARIANTS} items`);
   }
@@ -50,7 +52,8 @@ export function parseProduct(body: unknown, schema: FieldDef[] | null): ProductI
     kind: body.kind == null ? "simple" : oneOf(body.kind, "kind", KINDS),
     vat_rate_bp: int(body.vat_rate_bp, "vat_rate_bp", 0, 10000),
     min_age: body.min_age == null ? null : int(body.min_age, "min_age", 0, 99),
-    custom: customFields(body.custom, schema),
+    custom,
+    image_ids: (schema ?? []).flatMap((f) => (f.type === "image" && custom[f.key] !== undefined ? [custom[f.key] as number] : [])),
     seo_title: optText(body.seo_title, "seo_title", 200),
     seo_description: optText(body.seo_description, "seo_description", 500),
     category_ids: [...new Set(categoryIds.map((id) => int(id, "category_ids", 1, Number.MAX_SAFE_INTEGER)))],
@@ -72,14 +75,8 @@ function parseVariant(v: unknown): VariantInput {
 // Writes the product, its category links and its variants in one batch. Returns null when the product does not exist.
 export async function saveProduct(db: D1Database, id: number | null, p: ProductInput): Promise<number | null> {
   if (id !== null && !(await db.prepare("SELECT 1 FROM products WHERE id = ?").bind(id).first())) return null;
-  if (p.category_ids.length) {
-    const ids = JSON.stringify(p.category_ids);
-    const found = await db
-      .prepare("SELECT COUNT(*) AS n FROM categories WHERE id IN (SELECT value FROM json_each(?))")
-      .bind(ids)
-      .first<{ n: number }>();
-    if (found?.n !== p.category_ids.length) fail("category_ids contains an unknown category");
-  }
+  if (await countIn(db, "categories", p.category_ids) !== p.category_ids.length) fail("category_ids contains an unknown category");
+  if (await countIn(db, "images", [...new Set(p.image_ids)]) !== new Set(p.image_ids).size) fail("a custom image field points to an unknown image");
 
   const keptIds = p.variants.flatMap((v) => (v.id !== undefined && id !== null ? [v.id] : []));
   if (id !== null && keptIds.length) {
@@ -88,10 +85,18 @@ export async function saveProduct(db: D1Database, id: number | null, p: ProductI
     if (keptIds.some((v) => !ownedIds.has(v))) fail("variant id does not belong to this product");
   }
 
-  // For a new product the id comes from the first statement of the batch.
+  async function countIn(db: D1Database, table: "categories" | "images", ids: number[]): Promise<number> {
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(ids))
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+// A new product is referenced by its unique slug: the insert runs first in the batch, and last_insert_rowid() would point at the wrong row after the other inserts.
   const now = Date.now();
-  const pre = id === null ? [] : [id];
-  const pid = id === null ? "last_insert_rowid()" : "?";
+  const pre = id === null ? [p.slug] : [id];
+  const pid = id === null ? "(SELECT id FROM products WHERE slug = ?)" : "?";
   const product = [p.slug, p.name, p.description, p.status, p.kind, p.vat_rate_bp, p.min_age, JSON.stringify(p.custom), p.seo_title, p.seo_description];
   const stmts: D1PreparedStatement[] = [];
   if (id === null) {

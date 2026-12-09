@@ -124,6 +124,30 @@ describe("products", () => {
     });
   });
 
+  it("links variants and categories to the product they were created with", async () => {
+    const a = await json(await call("POST", "/categories", category({ slug: "a", name: "A" })));
+    const b = await json(await call("POST", "/categories", category({ slug: "b", name: "B" })));
+    const first = await json(await call("POST", "/products", product({ slug: "first", category_ids: [a.id] })));
+    const second = await json(
+      await call("POST", "/products", product({
+        slug: "second",
+        category_ids: [a.id, b.id],
+        variants: [
+          { sku: "X1", options: {}, price_cents: 1, stock: null },
+          { sku: "X2", options: {}, price_cents: 2, stock: null },
+        ],
+      })),
+    );
+    expect(await json(await call("GET", `/products/${second.id}`))).toMatchObject({
+      category_ids: [a.id, b.id],
+      variants: [expect.objectContaining({ sku: "X1" }), expect.objectContaining({ sku: "X2" })],
+    });
+    expect(await json(await call("GET", `/products/${first.id}`))).toMatchObject({
+      category_ids: [a.id],
+      variants: [expect.objectContaining({ sku: "TEE-M" })],
+    });
+  });
+
   it("lists products with their lowest price", async () => {
     await call("POST", "/products", product());
     expect(await json(await call("GET", "/products"))).toEqual([
@@ -250,7 +274,15 @@ describe("custom product fields", () => {
         { key: "material", type: "select", options: ["wool", "cotton"] },
         { key: "story", type: "textarea" },
         { key: "tagline", type: "text" },
+        { key: "photo", type: "image" },
       ]);
+    });
+
+    it("stores an image field as the id of an existing image", async () => {
+      await env.DB.prepare("INSERT INTO images (id, alt, position) VALUES (7, NULL, 0)").run();
+      const res = await call("POST", "/products", product({ custom: { colour: "#000000", photo: 7 } }));
+      expect(res.status).toBe(201);
+      expect(await json(res)).toMatchObject({ custom: { photo: 7 } });
     });
 
     it("accepts values that match the schema and skips empty ones", async () => {
@@ -266,6 +298,12 @@ describe("custom product fields", () => {
       ["a key that is not in the schema", { colour: "#000000", extra: "x" }],
       ["a text value that is not a string", { colour: "#000000", tagline: 5 }],
       ["a text longer than 500 characters", { colour: "#000000", tagline: "x".repeat(501) }],
+      ["an image given as a URL", { colour: "#000000", photo: "https://example.com/x.png" }],
+      ["an image given as a javascript: URL", { colour: "#000000", photo: "javascript:alert(1)" }],
+      ["an image id given as a string", { colour: "#000000", photo: "7" }],
+      ["an image id of zero", { colour: "#000000", photo: 0 }],
+      ["a fractional image id", { colour: "#000000", photo: 1.5 }],
+      ["an image id that does not exist", { colour: "#000000", photo: 999 }],
     ])("rejects %s with 422", async (_, custom) => {
       expect((await call("POST", "/products", product({ custom }))).status).toBe(422);
     });
