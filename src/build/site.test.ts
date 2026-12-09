@@ -137,3 +137,26 @@ describe("generated URLs", () => {
     expect(missing.warnings.some((w) => w.includes("legal"))).toBe(true);
   });
 });
+
+describe("SEO context", () => {
+  it("exposes the canonical URL and the entity's SEO title and description", async () => {
+    const tmp = await mkdtemp(join(tmpdir(), "zc-seo-"));
+    try {
+      const exp = JSON.parse(await readFile(fixture("data/site.json"), "utf8"));
+      exp.products[0].seo_title = "Camiseta azul | Tienda";
+      exp.products[0].seo_description = "Algodón 100 %";
+      await mkdir(join(tmp, "data", "images"), { recursive: true });
+      await writeFile(join(tmp, "data", "site.json"), JSON.stringify(exp));
+      await cp(fixture("data/images"), join(tmp, "data", "images"), { recursive: true });
+      await buildSite({ themeDir: fixture("theme"), outDir: join(tmp, "site"), publicDir: join(tmp, "none"), data: join(tmp, "data", "site.json") });
+      const html = await readFile(join(tmp, "site", "products", "camiseta-azul", "index.html"), "utf8");
+      expect(html).toContain("<title>Camiseta azul | Tienda</title>");
+      expect(html).toContain('<meta name="description" content="Algodón 100 %">');
+      expect(html).toContain('<link rel="canonical" href="https://shop.example/products/camiseta-azul">');
+      const home = await readFile(join(tmp, "site", "index.html"), "utf8");
+      expect(home).toContain("<title>Tienda de prueba</title>");
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});

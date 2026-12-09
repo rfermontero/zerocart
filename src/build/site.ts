@@ -204,7 +204,11 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
     assertNotReserved(target.url);
     if (seen.has(target.url)) throw new Error(`two pages share the route ${target.url}`);
     seen.add(target.url);
+    const entity = (target.ctx.product ?? target.ctx.category ?? target.ctx.page) as { seo_title: string | null; seo_description: string | null } | undefined;
     const ctx = {
+      canonical_url: `${base ?? ""}${target.url}`,
+      seo_title: entity?.seo_title ?? null,
+      seo_description: entity?.seo_description ?? null,
       store: site.store,
       settings: site.settings,
       menus: site.menus,

@@ -57,6 +57,8 @@ Output is HTML-escaped. Use `| raw` only for trusted theme data.
 | `categories` / `category` | `url`, `name`, `description`, `products` |
 | `page` | `url`, `title`, `body_md` (Markdown rendering arrives with M7) |
 | `request.path` | the current URL path |
+| `canonical_url` | the store URL plus the path (the path alone when `store.url` is unset) |
+| `seo_title`, `seo_description` | the page's, product's or category's SEO fields; `null` when unset |
 
 Filters: `money` (cents to `€`, es-ES format), `asset_url` (`{{ 'app.ts' | asset_url }}`, hashed path), `image_url: 960` (smallest size at least that wide), `image_srcset`.
 

@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>{{ store.name }}</title>
+<title>{{ seo_title | default: store.name }}</title>
+{% if seo_description %}<meta name="description" content="{{ seo_description }}">{% endif %}
+<link rel="canonical" href="{{ canonical_url }}">
 <link rel="stylesheet" href="{{ 'app.css' | asset_url }}">
 </head>
 <body style="--zc-accent: {{ settings.accent }}">
