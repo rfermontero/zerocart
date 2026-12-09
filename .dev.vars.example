@@ -1,0 +1,7 @@
+# 32-byte master key, base64. Encrypts secrets stored in D1. Generate: openssl rand -base64 32
+ZC_SECRET_KEY=
+# Google OAuth client for admin sign-in
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Comma-separated emails allowed to sign in to the admin
+ADMIN_EMAILS=
