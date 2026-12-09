@@ -227,6 +227,7 @@ CREATE TABLE orders     (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE,
                          subtotal_cents INTEGER NOT NULL, shipping_cents INTEGER NOT NULL DEFAULT 0,
                          total_cents INTEGER NOT NULL, currency TEXT NOT NULL, tracking TEXT,
                          after_hours INTEGER NOT NULL DEFAULT 0,
+                         public_token TEXT UNIQUE,                                   -- unguessable id for the customer confirmation page
                          created_at INTEGER NOT NULL, paid_at INTEGER, shipped_at INTEGER);
 CREATE TABLE order_items (order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
                           variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
