@@ -129,6 +129,14 @@ describe("store repos get the zerocart admin and client", () => {
     expect((await readFile(join(out, "_headers"), "utf8")).startsWith("/admin/*\n  Content-Security-Policy: default-src 'self'\n  X-Frame-Options: DENY")).toBe(true);
   });
 
+  it("replaces an older admin build instead of mixing it with the new one", async () => {
+    await mkdir(join(out, "admin"), { recursive: true });
+    await writeFile(join(out, "admin", "stale.js"), "old admin");
+    await build({ packageDir, publicDir: join(dir, "store-public") });
+    expect(existsSync(join(out, "admin", "stale.js"))).toBe(false);
+    expect(await readFile(join(out, "admin", "index.html"), "utf8")).toContain("<title>Admin</title>");
+  });
+
   it("fails with a clear error when the admin was not built", async () => {
     await expect(build({ packageDir: dir })).rejects.toThrow("run npm run build:admin");
   });

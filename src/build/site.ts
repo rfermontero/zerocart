@@ -127,6 +127,7 @@ async function copyPackage(packageDir: string, outDir: string, publicDir: string
   }
   // Inside the zerocart repo the package and the output can be the same folder.
   if (resolve(site) !== resolve(outDir)) {
+    await rm(join(outDir, "admin"), { recursive: true, force: true });
     await cp(join(site, "admin"), join(outDir, "admin"), { recursive: true });
     if (existsSync(join(site, "_zc"))) await cp(join(site, "_zc"), join(outDir, "_zc"), { recursive: true });
   }
