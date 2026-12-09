@@ -40,7 +40,7 @@ assets/      *.js *.ts *.css         bundled entry points (esbuild, hashed)
 - `layout.liquid` wraps every page; the page body is `{{ content_for_layout | raw }}`.
 - `index.liquid` usually renders the home sections: `{% for section in home_sections %}{% section section.type %}{% endfor %}`. Inside a section, `section.settings` holds that section's values and `settings` the theme settings.
 - `checkout.liquid` serves `/checkout`, `/checkout/success` and `/checkout/cancel`; `checkout_status` is `null`, `"success"` or `"cancel"`.
-- Markdown is not rendered yet: `page.body_md` arrives as plain text until M7 adds the Markdown filter.
+- `page.liquid` renders the body with `{{ page.body_md | markdown }}`. Legal pages seeded by the admin use the template `legal`.
 - `page.liquid` serves static pages; a page whose template is `legal` uses `page.legal.liquid`.
 
 ## Liquid
@@ -49,19 +49,19 @@ Output is HTML-escaped. Use `| raw` only for trusted theme data.
 
 | Name | What it is |
 |---|---|
-| `store` | store settings: `name`, `currency` (default `EUR`), `url` |
+| `store` | store settings: `name`, `url`, `currency` (default `EUR`), `legal_name`, `tax_id`, `address`, `email`, `phone`, `age_notice`, `age_gate`, `min_age` (default 18) |
 | `settings` | theme setting values, defaults applied; `image` settings are image objects (`settings.hero \| image_url: 960`), like `product.custom` |
 | `home_sections` | `[{type, settings}]` from the admin |
 | `menus.<handle>` | `[{label, url}]` |
 | `routes` | route patterns (see below) |
 | `products` / `product` | `url`, `name`, `description`, `price_cents`, `variants`, `images`, `custom`, `categories` |
 | `categories` / `category` | `url`, `name`, `description`, `products` |
-| `page` | `url`, `title`, `body_md` (Markdown rendering arrives with M7) |
+| `page` | `url`, `title`, `body_md` (Markdown source; render it with the `markdown` filter) |
 | `request.path` | the current URL path |
 | `canonical_url` | the store URL plus the path (the path alone when `store.url` is unset) |
 | `seo_title`, `seo_description` | the page's, product's or category's SEO fields; `null` when unset |
 
-Filters: `money` (cents to `€`, es-ES format), `asset_url` (`{{ 'app.ts' | asset_url }}`, hashed path), `image_url: 960` (smallest size at least that wide), `image_srcset`, `json_script` (JSON for JSON-LD: `<script type="application/ld+json">{{ product.name | json_script }}</script>`; `<`, `>` and `&` are escaped so no value can end the script, and the output is not HTML-escaped again).
+Filters: `markdown` (renders the safe Markdown subset: headings, lists, bold, italic, http(s), mailto and single-slash links, rules; raw HTML is escaped, output is not escaped again), `money` (cents to `€`, es-ES format), `asset_url` (`{{ 'app.ts' | asset_url }}`, hashed path), `image_url: 960` (smallest size at least that wide), `image_srcset`, `json_script` (JSON for JSON-LD: `<script type="application/ld+json">{{ product.name | json_script }}</script>`; `<`, `>` and `&` are escaped so no value can end the script, and the output is not HTML-escaped again).
 
 Images: `{{ image | image_url: 960 }}` and `srcset="{{ image | image_srcset }}"`.
 
@@ -72,6 +72,22 @@ Stored in settings `menus` as `{ "header": [{ "label": "...", "type": "url|page|
 ## Routes
 
 Settings `routes` may override: `product` (`/products/:slug`), `category` (`/categories/:slug`), `page` (`/:slug`), `products` (`/products`), `cart` (`/cart`), `checkout` (`/checkout`), `checkout_success`, `checkout_cancel`.
+
+## Age gate
+
+Opt-in: set `store.age_gate` to true and set `min_age` and `age_notice`. The build then marks the html element with `data-zc-age-gate="1" data-zc-min-age="18"`, and `zc.js` does the rest:
+
+- Elements inside `body` with `data-zc-age-gate` start with the `hidden` attribute. They are shown until the visitor confirms, then they stay hidden on that browser (confirmation is stored in `localStorage` as `zc_age_ok`).
+- A button with `data-zc-age-confirm` confirms and hides the gate.
+- A button with `data-zc-age-deny` leaves the site. Its value is the URL to go to (`data-zc-age-deny="https://www.example.org/"`), or `/` when missing or unsafe.
+
+```html
+<div data-zc-age-gate hidden>
+  <p>{{ store.age_notice }}</p>
+  <button data-zc-age-confirm>Tengo {{ store.min_age }} años o más</button>
+  <a data-zc-age-deny="https://www.example.org/">Salir</a>
+</div>
+```
 
 ## Scripts and CSP
 
