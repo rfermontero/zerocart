@@ -160,3 +160,12 @@ describe("SEO context", () => {
     }
   });
 });
+
+describe("json_script", () => {
+  it("writes JSON-LD values with < > & escaped, unescaped as HTML", async () => {
+    await buildSite({ themeDir: fixture("theme"), outDir: out, publicDir: join(dir, "none"), data: fixture("data/site.json") });
+    const html = await readFile(join(out, "products", "trampa", "index.html"), "utf8");
+    expect(html).toContain('"description":"\\u003cscript\\u003ealert(2)\\u003c/script\\u003e"');
+    expect(html).not.toContain("alert(2)</script>");
+  });
+});

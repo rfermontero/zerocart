@@ -60,7 +60,7 @@ Output is HTML-escaped. Use `| raw` only for trusted theme data.
 | `canonical_url` | the store URL plus the path (the path alone when `store.url` is unset) |
 | `seo_title`, `seo_description` | the page's, product's or category's SEO fields; `null` when unset |
 
-Filters: `money` (cents to `€`, es-ES format), `asset_url` (`{{ 'app.ts' | asset_url }}`, hashed path), `image_url: 960` (smallest size at least that wide), `image_srcset`.
+Filters: `money` (cents to `€`, es-ES format), `asset_url` (`{{ 'app.ts' | asset_url }}`, hashed path), `image_url: 960` (smallest size at least that wide), `image_srcset`, `json_script` (JSON for JSON-LD: `<script type="application/ld+json">{{ product.name | json_script }}</script>`; `<`, `>` and `&` are escaped so no value can end the script, and the output is not HTML-escaped again).
 
 Images: `{{ image | image_url: 960 }}` and `srcset="{{ image | image_srcset }}"`.
 

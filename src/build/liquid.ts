@@ -30,6 +30,12 @@ export function createEngine({ themeDir, assets, currency }: EngineOptions): Liq
     const files = sizes(image);
     return (files.find((f) => f.width >= (width ?? Infinity)) ?? files.at(-1))?.url ?? "";
   });
+  // For JSON-LD and other data blocks: < > & and the line separators become \u escapes, so no value can close the script.
+  engine.registerFilter("json_script", {
+    raw: true,
+    handler: (value: unknown) =>
+      (JSON.stringify(value) ?? "null").replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
+  });
   engine.registerFilter("image_srcset", (image: { files: ImageFile[] }) =>
     sizes(image).map((f) => `${f.url} ${f.width}w`).join(", "),
   );
