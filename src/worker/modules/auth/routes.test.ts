@@ -32,9 +32,9 @@ const b64u = (data: ArrayBuffer | string) => {
 };
 const now = () => Math.floor(Date.now() / 1000);
 
-async function signJwt(claims: Record<string, unknown>): Promise<string> {
-  const signingInput = `${b64u(JSON.stringify({ alg: "RS256", kid: "test-key", typ: "JWT" }))}.${b64u(JSON.stringify(claims))}`;
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, encoder.encode(signingInput));
+async function signJwt(claims: Record<string, unknown>, key = privateKey, kid = "test-key"): Promise<string> {
+  const signingInput = `${b64u(JSON.stringify({ alg: "RS256", kid, typ: "JWT" }))}.${b64u(JSON.stringify(claims))}`;
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, encoder.encode(signingInput));
   return `${signingInput}.${b64u(sig)}`;
 }
 
@@ -392,5 +392,125 @@ describe("OIDC state lifetime", () => {
     vi.setSystemTime(Date.now() + 9 * 60 * 1000);
     const { res } = await callback(login);
     expect(res.headers.get("location")).toBe("/admin/");
+  });
+});
+
+describe("id_token and state integrity", () => {
+  beforeEach(async () => {
+    await env.DB.prepare("INSERT INTO admins (email, created_at) VALUES (?, ?)").bind(owner, Date.now()).run();
+  });
+
+  const claimsFor = (login: Login, overrides: Record<string, unknown> = {}) => ({
+    iss: "https://accounts.google.com",
+    aud: "test-client-id",
+    email: owner,
+    email_verified: true,
+    iat: now(),
+    exp: now() + 300,
+    nonce: login.nonce,
+    ...overrides,
+  });
+
+  const runWith = (login: Login, idToken: string, cookie = login.cookie) => {
+    const spy = mockGoogle(idToken, login.challenge);
+    return SELF.fetch(`${ORIGIN}/api/auth/callback/google?code=code-1&state=${login.state}`, {
+      headers: { cookie },
+      redirect: "manual",
+    }).then((res) => ({ res, spy }));
+  };
+
+  const jwksCalls = (spy: ReturnType<typeof mockGoogle>) => spy.mock.calls.filter(([url]) => String(url) === JWKS_URL).length;
+
+  it.each([
+    ["alg none", { alg: "none" }],
+    ["alg HS256", { alg: "HS256" }],
+  ])("rejects an unsigned or HMAC-signed id_token with %s", async (_name, header) => {
+    const login = await startLogin();
+    const body = `${b64u(JSON.stringify({ ...header, kid: "test-key" }))}.${b64u(JSON.stringify(claimsFor(login)))}`;
+    const hmac = await crypto.subtle.importKey("raw", encoder.encode("public-key-bytes"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const sig = header.alg === "HS256" ? b64u(await crypto.subtle.sign("HMAC", hmac, encoder.encode(body))) : "";
+    const { res } = await runWith(login, `${body}.${sig}`);
+    expect(res.headers.get("location")).toBe("/admin/?error=sign_in_failed");
+    expect(sessionCookie(res)).toBeUndefined();
+  });
+
+  it("rejects an id_token signed with a different key that carries the expected kid", async () => {
+    const login = await startLogin();
+    const other = (await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign", "verify"],
+    )) as CryptoKeyPair;
+    const { res } = await runWith(login, await signJwt(claimsFor(login), other.privateKey));
+    expect(res.headers.get("location")).toBe("/admin/?error=sign_in_failed");
+  });
+
+  it("rejects a state cookie whose MAC does not match its body", async () => {
+    const login = await startLogin();
+    const [, mac] = login.cookie.split("=")[1].split(".");
+    const forged = { ...login, cookie: `__Host-zc_oidc=${login.cookie.split("=")[1].split(".")[0]}.${mac.slice(0, -2)}AA` };
+    const { res } = await runWith(forged, await signJwt(claimsFor(login)));
+    expect(res.headers.get("location")).toBe("/admin/?error=sign_in_failed");
+  });
+
+  it("rejects a state body swapped in from another login, keeping the first login's MAC", async () => {
+    const first = await startLogin();
+    const second = await startLogin();
+    const [secondBody] = second.cookie.split("=")[1].split(".");
+    const [, firstMac] = first.cookie.split("=")[1].split(".");
+    const swapped = { ...second, cookie: `__Host-zc_oidc=${secondBody}.${firstMac}` };
+    const { res } = await runWith(swapped, await signJwt(claimsFor(second)));
+    expect(res.headers.get("location")).toBe("/admin/?error=sign_in_failed");
+  });
+
+  it("refreshes the JWKS once on an unknown kid and fails when the key is still absent", async () => {
+    const login = await startLogin();
+    const { res, spy } = await runWith(login, await signJwt(claimsFor(login), privateKey, "rotated"));
+    expect(res.headers.get("location")).toBe("/admin/?error=sign_in_failed");
+    expect(jwksCalls(spy)).toBe(2);
+  });
+
+  it("accepts a key that appears on the forced refresh", async () => {
+    let calls = 0;
+    const login = await startLogin();
+    const idToken = await signJwt(claimsFor(login));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === JWKS_URL) return Response.json({ keys: calls++ === 0 ? [] : [publicJwk] });
+      const digest = await crypto.subtle.digest("SHA-256", encoder.encode(new URLSearchParams(String(init?.body)).get("code_verifier")!));
+      if (b64u(digest) !== login.challenge) return new Response("invalid_grant", { status: 400 });
+      return Response.json({ id_token: idToken });
+    });
+    const res = await SELF.fetch(`${ORIGIN}/api/auth/callback/google?code=code-1&state=${login.state}`, {
+      headers: { cookie: login.cookie },
+      redirect: "manual",
+    });
+    expect(res.headers.get("location")).toBe("/admin/");
+  });
+
+  it("fetches the JWKS once and serves the next login from the cache", async () => {
+    const first = await startLogin();
+    const { spy } = await runWith(first, await signJwt(claimsFor(first)));
+    expect(jwksCalls(spy)).toBe(1);
+    spy.mockClear();
+    const second = await startLogin();
+    const { res } = await runWith(second, await signJwt(claimsFor(second)));
+    expect(res.headers.get("location")).toBe("/admin/");
+    expect(jwksCalls(spy)).toBe(0);
+  });
+
+  it("stores no admins and rejects sign-in when ADMIN_EMAILS is empty", async () => {
+    await env.DB.prepare("DELETE FROM admins").run();
+    const original = env.ADMIN_EMAILS;
+    env.ADMIN_EMAILS = "";
+    try {
+      const login = await startLogin();
+      const { res } = await runWith(login, await signJwt(claimsFor(login)));
+      expect(res.headers.get("location")).toBe("/admin/?error=not_allowed");
+      const { results } = await env.DB.prepare("SELECT email FROM admins").all();
+      expect(results).toEqual([]);
+    } finally {
+      env.ADMIN_EMAILS = original;
+    }
   });
 });
