@@ -1,8 +1,9 @@
 import { env } from "cloudflare:test";
+import { setSetting } from "../../lib/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeOrder, seedShop } from "../checkout/fixtures";
 import { encryptSecret } from "../../lib/secrets";
-import { setSetting } from "../../lib/settings";
+
 import { call } from "../checkout/fixtures";
 import { insertRule } from "../rules/fixtures";
 
@@ -239,5 +240,45 @@ describe("transitions, concurrency and side effects", () => {
     await stripeOrder("pending", "cs_1");
     await send(evt("noexp", "checkout.session.expired", { id: "cs_1" }));
     expect(fetched.filter((u) => u.includes("/expire"))).toEqual([]);
+  });
+});
+
+describe("invoice on payment", () => {
+  const invoiceSettings = { series: "F", legal_name: "Shop SL", tax_id: "B12345678", address: "Calle 1", footer_note: null };
+  const invoices = async (orderId: number) => (await env.DB.prepare("SELECT series, number FROM invoices WHERE order_id = ?").bind(orderId).all<{ series: string; number: number }>()).results;
+  // A one-unit order whose total equals what Stripe charges: the invoice snapshot can match it.
+  const payable = (sessionId: string) => stripeOrder("pending", sessionId, { lines: [{ variantId: 1, qty: 1 }] });
+
+  it("issues exactly one invoice in the same batch as the paid transition", async () => {
+    await setSetting(env.DB, "invoices", invoiceSettings);
+    const id = await payable("cs_inv");
+    await send(evt("inv", "checkout.session.completed", paidSession({ id: "cs_inv", amount_total: 1000 })));
+    expect((await orderRow(id))!.status).toBe("paid");
+    expect(await invoices(id)).toEqual([{ series: "F", number: 1 }]);
+  });
+
+  it("creates no second invoice on a duplicate delivery or a repeated completed event", async () => {
+    await setSetting(env.DB, "invoices", invoiceSettings);
+    const id = await payable("cs_inv2");
+    const body = evt("inv-dup", "checkout.session.completed", paidSession({ id: "cs_inv2", amount_total: 1000 }));
+    await send(body);
+    await send(body);
+    await send(evt("inv-again", "checkout.session.completed", paidSession({ id: "cs_inv2", amount_total: 1000 })));
+    expect(await invoices(id)).toHaveLength(1);
+  });
+
+  it("marks the order paid without an invoice while invoice settings are missing", async () => {
+    const id = await payable("cs_inv3");
+    await send(evt("inv-none", "checkout.session.completed", paidSession({ id: "cs_inv3", amount_total: 1000 })));
+    expect((await orderRow(id))!.status).toBe("paid");
+    expect(await invoices(id)).toEqual([]);
+  });
+
+  it("leaves the invoice pending when the charged amount differs from the order (promotion code)", async () => {
+    await setSetting(env.DB, "invoices", invoiceSettings);
+    const id = await payable("cs_inv4");
+    await send(evt("inv-promo", "checkout.session.completed", paidSession({ id: "cs_inv4", amount_total: 900 })));
+    expect((await orderRow(id))!.status).toBe("paid");
+    expect(await invoices(id)).toEqual([]);
   });
 });

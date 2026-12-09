@@ -3,6 +3,7 @@ import type { AppEnv } from "../../env";
 import { decryptSecret } from "../../lib/secrets";
 import { getSetting } from "../../lib/settings";
 import { cancelOrders } from "../orders/cancel";
+import { invoiceSettings, invoiceStatements } from "../invoices/issue";
 import { emitOrderEvent, type OrderEvent } from "../rules/emit";
 import { verifyStripeSignature } from "./stripe";
 
@@ -43,7 +44,7 @@ export async function stripeWebhook(c: Context<AppEnv>) {
 const notify = (c: Context<AppEnv>, event: OrderEvent, id: number) =>
   c.executionCtx.waitUntil(emitOrderEvent(c.env, c.executionCtx, event, id).catch(() => {}));
 
-// The one place a card payment becomes paid: invoice issuance hooks in here, next to the notification.
+// Runs after the paid transition; the invoice itself is written in that transition's batch.
 const onPaid = (c: Context<AppEnv>, orderId: number) => notify(c, "order.paid", orderId);
 
 // Matched by session id, or by the order id we put in the session metadata if the session id was never saved.
@@ -62,18 +63,28 @@ async function apply(c: Context<AppEnv>, event: StripeEvent) {
         ? JSON.stringify({ line1: a.line1 ?? "", line2: a.line2 ?? "", city: a.city ?? "", postal_code: a.postal_code ?? "", province: a.state ?? "", country: a.country ?? "" })
         : null;
       // A session paid after its order was cancelled (stock released) still counts as money received: review it.
-      const row = await db
-        .prepare(
-          `UPDATE orders SET status = CASE WHEN status = 'pending' THEN 'paid' ELSE 'needs_review' END, paid_at = ?,
-             stripe_payment_intent = ?, total_cents = ?, email = ?, customer_name = ?, phone = ?, shipping = ?,
-             stripe_session_id = ?
-           WHERE (stripe_session_id = ? OR id = ?) AND status IN ('pending', 'cancelled') RETURNING id, status`,
-        )
-        .bind(
-          Date.now(), o.payment_intent ?? null, o.amount_total, details.email ?? o.customer_email ?? null, details.name ?? shipping?.name ?? null,
-          details.phone ?? null, address, o.id, o.id, orderIdOf(o),
-        )
-        .first<{ id: number; status: string }>();
+      const target = await db
+        .prepare("SELECT id, status, total_cents FROM orders WHERE (stripe_session_id = ? OR id = ?) AND status IN ('pending', 'cancelled')")
+        .bind(o.id, orderIdOf(o))
+        .first<{ id: number; status: string; total_cents: number }>();
+      if (!target) return;
+      const paidAt = Date.now();
+      // As in mark-paid: the invoice is one statement in the same batch, pending without settings. It is also left
+      // pending when Stripe charged another amount (a promotion code): the invoice snapshot has no discount line.
+      const issuable = target.status === "pending" && o.amount_total === target.total_cents && (await invoiceSettings(db)) !== null;
+      const invoice = issuable ? await invoiceStatements(db, target.id, paidAt) : [];
+      const [r] = await db.batch([
+        db
+          .prepare(
+            `UPDATE orders SET status = CASE WHEN status = 'pending' THEN 'paid' ELSE 'needs_review' END, paid_at = ?,
+               stripe_payment_intent = ?, total_cents = ?, email = ?, customer_name = ?, phone = ?, shipping = ?, stripe_session_id = ?
+             WHERE id = ? AND status IN ('pending', 'cancelled') RETURNING id, status`,
+          )
+          .bind(paidAt, o.payment_intent ?? null, o.amount_total, details.email ?? o.customer_email ?? null, details.name ?? shipping?.name ?? null,
+            details.phone ?? null, address, o.id, target.id),
+        ...invoice,
+      ]);
+      const row = (r.results as { id: number; status: string }[])[0];
       if (!row) return;
       if (row.status === "paid") onPaid(c, row.id);
       else notify(c, "order.needs_review", row.id);
