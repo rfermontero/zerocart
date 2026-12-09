@@ -53,10 +53,70 @@ Audience: developers first; non-technical merchants as the final operator.
 - **Distribution:** `zerocart` (this repo, public, npm package) + one private repo per store containing
   its theme, config and extensions (first one: `grupojocar-store`).
 
+- **Stripe setup:** the Deploy button prompts for `STRIPE_SECRET_KEY` (a restricted key is recommended).
+  On first admin login the Worker creates its own Stripe webhook endpoint and stores the `whsec_`
+  in D1 (a Worker cannot write its own secrets at runtime). No manual Stripe dashboard setup.
+- **Emails:** customer gets the Stripe receipt; merchant gets Stripe's payment notification.
+  "Order shipped" email is optional through a configurable provider (e.g. Resend); without one,
+  the admin offers a "copy email" button with the tracking number.
+- **Admin UI:** lightweight Preact SPA served as static assets, talking to the Worker JSON API.
+  Spanish and English from day one.
+- **Store-specific code (v1):** theme, custom Liquid sections, custom static pages and config only.
+  No code plugins in the Worker yet.
+
+## Data model (D1 / SQLite) — draft
+
+Money is integer minor units (cents); VAT rates are basis points (`2100` = 21 %).
+
+```sql
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);           -- JSON values: store info, theme settings, webhook secret, invoice series
+CREATE TABLE admins   (email TEXT PRIMARY KEY, created_at INTEGER NOT NULL);  -- allowlist
+CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL REFERENCES admins(email) ON DELETE CASCADE,
+                       created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL); -- SHA-256 of the cookie token
+
+CREATE TABLE categories (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+                         description TEXT, parent_id INTEGER REFERENCES categories(id), position INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE products   (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, description TEXT,
+                         status TEXT NOT NULL CHECK (status IN ('draft','active','archived')),
+                         vat_rate_bp INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE product_categories (product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+                                 category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+                                 PRIMARY KEY (product_id, category_id));
+CREATE TABLE variants   (id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+                         sku TEXT UNIQUE, options TEXT NOT NULL DEFAULT '{}',        -- JSON, e.g. {"size":"M","colour":"red"}
+                         price_cents INTEGER NOT NULL CHECK (price_cents >= 0),     -- VAT included
+                         stock INTEGER CHECK (stock IS NULL OR stock >= 0),         -- NULL = untracked
+                         position INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE images     (id INTEGER PRIMARY KEY, product_id INTEGER REFERENCES products(id) ON DELETE CASCADE,
+                         variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
+                         mime TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
+                         bytes BLOB NOT NULL, alt TEXT, position INTEGER NOT NULL DEFAULT 0); -- WebP, <= ~1 MB
+
+CREATE TABLE orders     (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE,
+                         stripe_session_id TEXT NOT NULL UNIQUE, stripe_payment_intent TEXT,
+                         status TEXT NOT NULL CHECK (status IN ('pending','paid','shipped','cancelled','refunded','needs_review')),
+                         email TEXT, shipping TEXT,                                  -- JSON snapshot from Stripe
+                         subtotal_cents INTEGER NOT NULL, shipping_cents INTEGER NOT NULL DEFAULT 0,
+                         total_cents INTEGER NOT NULL, currency TEXT NOT NULL, tracking TEXT,
+                         created_at INTEGER NOT NULL, paid_at INTEGER, shipped_at INTEGER);
+CREATE TABLE order_items (order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+                          variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
+                          name TEXT NOT NULL, options TEXT NOT NULL,                 -- snapshots
+                          unit_price_cents INTEGER NOT NULL, vat_rate_bp INTEGER NOT NULL,
+                          quantity INTEGER NOT NULL CHECK (quantity > 0));
+CREATE TABLE invoices   (id INTEGER PRIMARY KEY, series TEXT NOT NULL, number INTEGER NOT NULL,
+                         order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id),
+                         issued_at INTEGER NOT NULL, data TEXT NOT NULL,             -- immutable JSON snapshot
+                         UNIQUE (series, number));
+CREATE TABLE stripe_events (id TEXT PRIMARY KEY, received_at INTEGER NOT NULL);     -- webhook idempotency
+```
+
+Order flow: `POST /api/checkout` re-reads prices/stock from D1, inserts a `pending` order and creates
+the Checkout Session (30 min expiry). The `checkout.session.completed` webhook (signature verified,
+deduplicated via `stripe_events`) decrements stock with `UPDATE ... SET stock = stock - ? WHERE stock >= ?`;
+if any line cannot be fulfilled the order becomes `needs_review` for a manual refund. Otherwise it
+becomes `paid` and gets the next invoice number in the same `batch()`.
+
 ## Open questions
 
-- Stripe secrets & webhook setup for non-technical merchants.
-- Merchant order notifications and transactional emails (shipping notice).
-- Admin UI technology and language(s).
-- Data model and migrations.
-- Extension points for store-specific code.
+- Storefront design for Grupo Jocar (pending from the owner) → theme structure and section list.
