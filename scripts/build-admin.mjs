@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 import { build } from "esbuild";
 
 const out = "dist/site/admin";
@@ -14,3 +14,4 @@ await build({
   outfile: `${out}/app.js`,
 });
 copyFileSync("admin/index.html", `${out}/index.html`);
+cpSync("public", "dist/site", { recursive: true });
