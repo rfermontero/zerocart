@@ -1,3 +1,7 @@
 {
-  "settings.placeholder": "Coming soon."
+  "settings.admins.title": "Admins",
+  "settings.admins.email": "Email",
+  "settings.admins.add": "Add admin",
+  "settings.admins.remove": "Remove",
+  "settings.admins.error": "Could not update the admins. Check the email and try again."
 }
