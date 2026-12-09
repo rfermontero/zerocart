@@ -16,7 +16,7 @@ const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest("S
 
 const buildToken = createMiddleware<AppEnv>(async (c, next) => {
   const expected = c.env.BUILD_TOKEN;
-  if (!expected) return c.notFound();
+  if (!expected) return c.json({ error: "build_token_missing" }, 503);
   const given = c.req.header("authorization")?.replace(/^Bearer /, "") ?? "";
   if (!crypto.subtle.timingSafeEqual(await digest(given), await digest(expected))) return c.json({ error: "unauthorized" }, 401);
   await next();

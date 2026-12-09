@@ -123,10 +123,20 @@ async function request(source: Source, path: string, init: RequestInit = {}): Pr
     throw new SourceMissing(`${init.method ?? "GET"} ${path} unreachable: ${error.message}`);
   });
   if (!res.ok) {
-    const error = res.status === 404 ? SourceMissing : Error;
-    throw new error(`${init.method ?? "GET"} ${path} failed: ${res.status}`);
+    // A 404 that is not a Zerocart JSON error means nothing answers at the store's URL yet.
+    const body = await res.text().catch(() => "");
+    const missing = res.status === 404 && !isZerocartError(body);
+    throw (missing ? new SourceMissing(`${init.method ?? "GET"} ${path} failed: 404`) : new Error(`${init.method ?? "GET"} ${path} failed: ${res.status}`));
   }
   return res;
+}
+
+function isZerocartError(body: string): boolean {
+  try {
+    return typeof (JSON.parse(body) as { error?: unknown } | null)?.error === "string";
+  } catch {
+    return false;
+  }
 }
 
 const EMPTY_EXPORT: ExportData = {

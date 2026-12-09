@@ -20,9 +20,9 @@ afterEach(async () => {
 });
 
 // A store that has not been deployed yet answers 404 (or nothing at all) to the build's requests.
-async function sourceAnswering(status: number): Promise<string> {
+async function sourceAnswering(status: number, body = ""): Promise<string> {
   server = createServer((_req, res) => {
-    res.writeHead(status).end();
+    res.writeHead(status, { "content-type": body ? "application/json" : "text/plain" }).end(body);
   });
   await new Promise<void>((done) => server!.listen(0, "127.0.0.1", done));
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -51,6 +51,16 @@ describe("buildSite with --allow-empty-source", () => {
   it("still fails without the flag", async () => {
     const url = await sourceAnswering(404);
     await expect(build({ url, token: "t" })).rejects.toThrow("failed: 404");
+  });
+
+  it("still fails on a 404 that is a Zerocart JSON error, even with the flag", async () => {
+    const url = await sourceAnswering(404, JSON.stringify({ error: "not_found" }));
+    await expect(build({ url, token: "t" }, true)).rejects.toThrow("failed: 404");
+  });
+
+  it("still fails when the worker has no BUILD_TOKEN (503 build_token_missing), even with the flag", async () => {
+    const url = await sourceAnswering(503, JSON.stringify({ error: "build_token_missing" }));
+    await expect(build({ url, token: "t" }, true)).rejects.toThrow("failed: 503");
   });
 
   it("still fails on a wrong token, even with the flag", async () => {

@@ -24,11 +24,12 @@ describe("examples/store", () => {
     expect(config.send_email).toEqual([{ name: "EMAIL" }]);
   });
 
-  it("has a package.json whose build command is the Workers Builds command", () => {
+  it("has a package.json whose build command is the Workers Builds command, without the first-deploy flag", () => {
     const pkg = readJsonc(join(store, "package.json"));
     expect(pkg.dependencies.zerocart).toBe("github:rfermontero/zerocart");
     expect(pkg.devDependencies.wrangler).toBeDefined();
-    expect(pkg.scripts.build).toBe("zerocart build --theme ./theme --out dist/site --source $ZC_SOURCE_URL --allow-empty-source");
+    expect(pkg.scripts.build).toBe("zerocart build --theme ./theme --out dist/site --source $ZC_SOURCE_URL");
+    expect(pkg.scripts.build).not.toContain("--allow-empty-source");
   });
 
   it("lists every secret the Worker reads in .dev.vars.example", () => {
