@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setSetting } from "../../lib/settings";
-import { call, ctx, json, seedShop } from "./fixtures";
+import { call, ctx, json, seedBundles, seedShop } from "./fixtures";
 
 // Bundles seeded on top of seedShop():
 //   5 gift  = 2 × tee M (stock 5)                          own stock untracked → sells 2
@@ -27,24 +27,6 @@ const post = (body: unknown, testEnv = insecureEnv) => call("/api/checkout", jso
 const row = async <T>(sql: string) => env.DB.prepare(sql).first<T>();
 const count = async (table: string) => (await row<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))!.n;
 const stock = async (id: number) => (await row<{ stock: number | null }>(`SELECT stock FROM variants WHERE id = ${id}`))!.stock;
-
-async function seedBundles(): Promise<void> {
-  const now = Date.now();
-  const product = (id: number, slug: string) =>
-    env.DB.prepare("INSERT INTO products (id, slug, name, status, kind, vat_rate_bp, min_age, created_at, updated_at) VALUES (?, ?, ?, 'active', 'bundle', 2100, NULL, ?, ?)").bind(id, slug, slug, now, now);
-  const variant = (id: number, productId: number, price: number, stock: number | null) =>
-    env.DB.prepare("INSERT INTO variants (id, product_id, sku, options, price_cents, stock, position) VALUES (?, ?, ?, '{}', ?, ?, 0)").bind(id, productId, `V${id}`, price, stock);
-  const part = (bundle: number, component: number, quantity: number) =>
-    env.DB.prepare("INSERT INTO bundle_items (bundle_variant_id, component_variant_id, quantity) VALUES (?, ?, ?)").bind(bundle, component, quantity);
-  await env.DB.batch([
-    product(5, "gift"), variant(5, 5, 4500, null), part(5, 1, 2),
-    product(6, "box"), variant(6, 6, 3000, 3), part(6, 2, 1),
-    product(7, "set"), variant(7, 7, 2500, null), part(7, 3, 1),
-    product(8, "pair"), variant(8, 8, 1000, null), part(8, 2, 1),
-    product(9, "combo"), variant(9, 9, 900, 1), part(9, 1, 1),
-    product(10, "empty"), variant(10, 10, 100, null),
-  ]);
-}
 
 beforeEach(async () => {
   await seedShop();
