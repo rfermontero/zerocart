@@ -52,6 +52,9 @@
       },
       "DEPLOY_HOOK_URL": {
         "description": "Optional. Workers Builds deploy hook URL used by Publish."
+      },
+      "BUILD_TOKEN": {
+        "description": "Optional. Shared secret the static build uses to read the catalog export. Generate with `openssl rand -base64 32`."
       }
     }
   },

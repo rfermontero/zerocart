@@ -5,6 +5,7 @@ export interface Env {
   ACTIONS?: Queue<unknown>;
   EMAIL?: SendEmail;
   DEPLOY_HOOK_URL?: string;
+  BUILD_TOKEN?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
   RESEND_API_KEY?: string;
