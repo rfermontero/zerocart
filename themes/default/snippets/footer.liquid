@@ -1,0 +1,6 @@
+<footer class="site-footer">
+  <nav aria-label="Footer">
+    {% for item in menus.footer %}<a href="{{ item.url }}">{{ item.label }}</a>{% endfor %}
+  </nav>
+  <p>&copy; {{ store.name }}</p>
+</footer>

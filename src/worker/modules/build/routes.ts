@@ -5,6 +5,7 @@ import { parseSchema, parseThemeValues, InvalidInput, type ThemeSchema } from ".
 import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
 import { getSetting, setSetting } from "../../lib/settings";
+import { availability } from "../catalog/stock";
 
 // Only these settings leave the Worker through the export. Anything else (payments, shipping, email,
 // build state, future keys) stays private until it is added here on purpose.
@@ -15,7 +16,7 @@ const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest("S
 
 const buildToken = createMiddleware<AppEnv>(async (c, next) => {
   const expected = c.env.BUILD_TOKEN;
-  if (!expected) return c.notFound();
+  if (!expected) return c.json({ error: "build_token_missing" }, 503);
   const given = c.req.header("authorization")?.replace(/^Bearer /, "") ?? "";
   if (!crypto.subtle.timingSafeEqual(await digest(given), await digest(expected))) return c.json({ error: "unauthorized" }, 401);
   await next();
@@ -60,6 +61,7 @@ build.get("/export", buildToken, async (c) => {
     c.env.DB.prepare("SELECT from_path, to_path FROM redirects ORDER BY from_path"),
   ]);
   const rows = <T>(result: { results: unknown[] }) => result.results as T[];
+  const sellable = await availability(c.env.DB, rows<{ id: number }>(variants).map((v) => v.id));
   const payload = {
     settings: Object.fromEntries(
       rows<{ key: string; value: string }>(settings)
@@ -69,7 +71,7 @@ build.get("/export", buildToken, async (c) => {
     categories: rows(categories),
     product_categories: rows(productCategories),
     products: rows<{ custom: string }>(products).map((p) => ({ ...p, custom: JSON.parse(p.custom) })),
-    variants: rows<{ options: string }>(variants).map((v) => ({ ...v, options: JSON.parse(v.options) })),
+    variants: rows<{ id: number; options: string }>(variants).map((v) => ({ ...v, options: JSON.parse(v.options), stock: sellable.get(v.id) ?? null })),
     images: rows(images),
     image_files: rows(imageFiles),
     pages: rows(pages),

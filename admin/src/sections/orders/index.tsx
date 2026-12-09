@@ -5,6 +5,7 @@ import { t } from "../../i18n";
 const STATUSES = ["awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review", "pending"];
 
 type Row = { id: number; number: string; status: string; payment_method: string; customer_name: string; total_cents: number; currency: string; after_hours: number; created_at: number };
+type Invoice = { id: number; number: string; issued_at: number };
 type Detail = {
   order: Record<string, any> & { shipping: Record<string, string> | null };
   items: { name: string; options: string; unit_price_cents: number; quantity: number }[];
@@ -20,6 +21,7 @@ export default function Section() {
   const [tracking, setTracking] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [invoice, setInvoice] = useState<Invoice | null>(null);
   const limit = 20;
 
   const load = () =>
@@ -29,7 +31,9 @@ export default function Section() {
 
   const open = (id: number) => {
     setCopied(false);
+    setInvoice(null);
     api<Detail>(`/api/orders/${id}`).then(setDetail).catch((e) => setError(String(e)));
+    api<Invoice>(`/api/invoices/order/${id}`).then(setInvoice, () => setInvoice(null));
   };
 
   const act = (path: string, body?: unknown) =>
@@ -104,6 +108,23 @@ export default function Section() {
           {detail.order.payment_method === "stripe" && detail.order.stripe_payment_intent && <p>{t("orders.stripe.payment")}: {detail.order.stripe_payment_intent}</p>}
           {detail.order.payment_method === "stripe" && ["paid", "shipped", "needs_review"].includes(detail.order.status) && (
             <p><button onClick={() => confirm(t("orders.stripe.confirmRefund")) && act("refund")}>{t("orders.stripe.refund")}</button></p>
+          )}
+          {invoice ? (
+            <p><a href={`/api/invoices/${invoice.id}/html`} target="_blank" rel="noopener">{t("orders.invoice.view")} {invoice.number}</a></p>
+          ) : (
+            ["paid", "shipped"].includes(detail.order.status) && (
+              <p>
+                <button
+                  onClick={() =>
+                    api(`/api/invoices/order/${detail.order.id}`, { method: "POST" })
+                      .then(() => open(detail.order.id))
+                      .catch((e) => setError(String(e)))
+                  }
+                >
+                  {t("orders.invoice.issue")}
+                </button>
+              </p>
+            )
           )}
           <p>
             {detail.order.status === "awaiting_payment" && <button onClick={() => act("mark-paid")}>{t("orders.markPaid")}</button>}

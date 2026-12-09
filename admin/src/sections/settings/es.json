@@ -3,5 +3,14 @@
   "settings.admins.email": "Correo",
   "settings.admins.add": "Añadir administrador",
   "settings.admins.remove": "Quitar",
-  "settings.admins.error": "No se pudieron actualizar los administradores. Revisa el correo e inténtalo de nuevo."
+  "settings.admins.error": "No se pudieron actualizar los administradores. Revisa el correo e inténtalo de nuevo.",
+  "settings.invoices.title": "Facturas",
+  "settings.invoices.series": "Serie (p. ej. A)",
+  "settings.invoices.legal_name": "Razón social",
+  "settings.invoices.tax_id": "NIF / CIF",
+  "settings.invoices.address": "Dirección del emisor",
+  "settings.invoices.footer_note": "Nota al pie",
+  "settings.invoices.save": "Guardar",
+  "settings.invoices.saved": "Guardado.",
+  "settings.invoices.error": "No se pudieron guardar los ajustes de facturación. Revisa los campos e inténtalo de nuevo."
 }

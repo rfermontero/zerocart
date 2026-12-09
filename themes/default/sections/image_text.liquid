@@ -1,0 +1,7 @@
+<section class="image-text" data-position="{{ section.settings.image_position }}">
+  {% if section.settings.image %}<img src="{{ section.settings.image | image_url: 960 }}" srcset="{{ section.settings.image | image_srcset }}" sizes="(min-width: 60rem) 50vw, 100vw" alt="{{ section.settings.image_alt }}" loading="lazy">{% endif %}
+  <div>
+    {% if section.settings.title %}<h2>{{ section.settings.title }}</h2>{% endif %}
+    <p class="pre">{{ section.settings.text }}</p>
+  </div>
+</section>

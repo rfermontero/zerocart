@@ -60,9 +60,10 @@ afterEach(() => {
 });
 
 describe("GET /export", () => {
-  it("is not found when BUILD_TOKEN is unset", async () => {
+  it("answers 503 build_token_missing when BUILD_TOKEN is unset, so a forgotten secret fails the build", async () => {
     const res = await build.request("/export", { headers: bearer }, withEnv({ BUILD_TOKEN: undefined }));
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "build_token_missing" });
   });
 
   it("rejects a wrong token", async () => {
@@ -204,5 +205,20 @@ describe("publish", () => {
     const hook = withEnv({ DEPLOY_HOOK_URL: "https://api.example.com/hook" });
     expect((await build.request("/publish", { method: "POST", headers }, hook)).status).toBe(502);
     expect(await getSetting(env.DB, "build.last_publish", null)).toBeNull();
+  });
+});
+
+describe("GET /export stock of bundles", () => {
+  it("exports what a bundle can actually sell instead of its own untracked stock", async () => {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO products (id, slug, name, status, kind, vat_rate_bp, created_at, updated_at) VALUES (50, 'pack', 'Pack', 'active', 'bundle', 2100, ?, ?)").bind(now, now),
+      env.DB.prepare("INSERT INTO products (id, slug, name, status, kind, vat_rate_bp, created_at, updated_at) VALUES (51, 'tee', 'Tee', 'active', 'simple', 2100, ?, ?)").bind(now, now),
+      env.DB.prepare("INSERT INTO variants (id, product_id, sku, options, price_cents, stock, position) VALUES (50, 50, 'PACK', '{}', 900, NULL, 0)"),
+      env.DB.prepare("INSERT INTO variants (id, product_id, sku, options, price_cents, stock, position) VALUES (51, 51, 'TEE', '{}', 500, 3, 0)"),
+      env.DB.prepare("INSERT INTO bundle_items (bundle_variant_id, component_variant_id, quantity) VALUES (50, 51, 2)"),
+    ]);
+    const body = (await (await build.request("/export", { headers: bearer }, withEnv())).json()) as { variants: { id: number; stock: number | null }[] };
+    expect(Object.fromEntries(body.variants.map((v) => [v.id, v.stock]))).toEqual({ 50: 1, 51: 3 });
   });
 });

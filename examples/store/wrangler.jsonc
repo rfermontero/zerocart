@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-store",
+  "main": "node_modules/zerocart/src/worker/index.ts",
+  "compatibility_date": "2026-08-22",
+  "assets": {
+    "directory": "./dist/site",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // Storefront and admin pages are static; only the API runs in the Worker.
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zerocart",
+      "migrations_dir": "node_modules/zerocart/migrations",
+    },
+  ],
+  "triggers": {
+    "crons": ["0 3 * * *"],
+  },
+  "queues": {
+    "producers": [{ "binding": "ACTIONS", "queue": "zerocart-actions" }],
+    "consumers": [{ "queue": "zerocart-actions", "max_retries": 10 }],
+  },
+  "send_email": [{ "name": "EMAIL" }],
+}

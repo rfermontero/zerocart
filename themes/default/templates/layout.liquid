@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{ settings.lang }}" data-currency="{{ store.currency }}" data-font="{{ settings.font }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ seo_title | default: store.name }}</title>
+{% if seo_description %}<meta name="description" content="{{ seo_description }}">{% endif %}
+<link rel="canonical" href="{{ canonical_url }}">
+<style>:root { --accent: {{ settings.accent }}; --bg: {{ settings.background }}; --text: {{ settings.text }}; }
+@media (prefers-color-scheme: dark) { :root { --bg: {{ settings.dark_background }}; --text: {{ settings.dark_text }}; } }</style>
+<link rel="stylesheet" href="{{ 'theme.css' | asset_url }}">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+{% include 'snippets/header' %}
+<main id="main">{{ content_for_layout | raw }}</main>
+{% include 'snippets/footer' %}
+<dialog class="cart-drawer" data-zc-drawer aria-labelledby="cart-drawer-title">
+  <div class="drawer-head"><h2 id="cart-drawer-title">Your cart</h2><button type="button" data-zc-close>Close</button></div>
+  <div data-zc-cart-lines></div>
+  <p><a href="{{ routes.checkout }}">Checkout</a></p>
+</dialog>
+{% include 'snippets/catalog' %}
+<script src="/_zc/zc.js" defer></script>
+<script type="module" src="{{ 'theme.ts' | asset_url }}"></script>
+</body>
+</html>

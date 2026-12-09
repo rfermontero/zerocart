@@ -3,6 +3,42 @@ import { api } from "../../api";
 import { t } from "../../i18n";
 
 type Admin = { email: string; created_at: number };
+type InvoiceSettings = { series: string; legal_name: string; tax_id: string; address: string; footer_note: string | null };
+type InvoiceKey = "series" | "legal_name" | "tax_id" | "address" | "footer_note";
+
+function InvoiceForm() {
+  const [form, setForm] = useState<Record<InvoiceKey, string>>({ series: "", legal_name: "", tax_id: "", address: "", footer_note: "" });
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    api<{ settings: InvoiceSettings | null }>("/api/invoices/settings")
+      .then((r) => r.settings && setForm({ ...r.settings, footer_note: r.settings.footer_note ?? "" }))
+      .catch(() => setMessage(t("settings.invoices.error")));
+  }, []);
+
+  const save = (e: Event) => {
+    e.preventDefault();
+    api("/api/invoices/settings", { method: "PUT", body: JSON.stringify(form) })
+      .then(() => setMessage(t("settings.invoices.saved")))
+      .catch(() => setMessage(t("settings.invoices.error")));
+  };
+
+  return (
+    <section>
+      <h2>{t("settings.invoices.title")}</h2>
+      {message && <p role="status">{message}</p>}
+      <form onSubmit={save}>
+        {(["series", "legal_name", "tax_id", "address", "footer_note"] as InvoiceKey[]).map((key) => (
+          <label key={key}>
+            {t(`settings.invoices.${key}`)}{" "}
+            <input value={form[key]} onInput={(e) => setForm({ ...form, [key]: e.currentTarget.value })} />
+          </label>
+        ))}{" "}
+        <button type="submit">{t("settings.invoices.save")}</button>
+      </form>
+    </section>
+  );
+}
 
 export default function Section() {
   const [admins, setAdmins] = useState<Admin[]>([]);
@@ -40,6 +76,7 @@ export default function Section() {
   };
 
   return (
+    <>
     <section>
       <h2>{t("settings.admins.title")}</h2>
       {error && <p role="alert">{error}</p>}
@@ -66,5 +103,7 @@ export default function Section() {
         <button type="submit">{t("settings.admins.add")}</button>
       </form>
     </section>
+    <InvoiceForm />
+    </>
   );
 }

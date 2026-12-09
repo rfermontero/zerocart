@@ -29,5 +29,7 @@
   "orders.status.needs_review": "Revisar",
   "orders.stripe.payment": "Pago de Stripe",
   "orders.stripe.refund": "Reembolsar vía Stripe",
-  "orders.stripe.confirmRefund": "¿Reembolsar el importe completo a través de Stripe?"
+  "orders.stripe.confirmRefund": "¿Reembolsar el importe completo a través de Stripe?",
+  "orders.invoice.view": "Factura",
+  "orders.invoice.issue": "Emitir factura"
 }

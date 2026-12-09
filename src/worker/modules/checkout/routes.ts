@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../../env";
 import { getSetting } from "../../lib/settings";
+import { availability, type Component, componentsOf, decrementStock, type Part, shortVariants } from "../catalog/stock";
 import { renderInstructions, type ManualMethod } from "../payments/manual";
+import { invoiceHtml, PAGE_HEADERS } from "../invoices/html";
+import type { InvoiceRow } from "../invoices/issue";
 import { emitOrderEvent } from "../rules/emit";
 import { cancelOrders } from "../orders/cancel";
 import { createStripeSession, STRIPE_EXPIRY_MS, STRIPE_METHOD, stripeCountries } from "../payments/stripe-checkout";
@@ -44,13 +47,7 @@ checkout.get("/stock", async (c) => {
   if (ids.length > 50 || !ids.every((id) => /^[1-9]\d{0,11}$/.test(id))) fail("ids must be up to 50 variant ids");
   c.header("Cache-Control", "max-age=30");
   if (ids.length === 0) return c.json({});
-  const { results } = await c.env.DB.prepare(
-    `SELECT v.id, v.stock FROM variants v JOIN products p ON p.id = v.product_id
-     WHERE p.status = 'active' AND v.id IN (${ids.map(() => "?").join(",")})`,
-  )
-    .bind(...ids)
-    .all<{ id: number; stock: number | null }>();
-  return c.json(Object.fromEntries(results.map((r) => [r.id, r.stock])));
+  return c.json(Object.fromEntries(await availability(c.env.DB, ids.map(Number))));
 });
 
 function parseOrder(input: unknown) {
@@ -87,7 +84,7 @@ function parseOrder(input: unknown) {
     methodId: text(o.method_id, 1, 40, "method_id"),
     rateId: text(o.shipping_rate_id, 1, 40, "shipping_rate_id"),
     ageConfirmed: o.age_confirmed === undefined ? false : bool(o.age_confirmed, "age_confirmed"),
-    turnstileToken: o.turnstile_token === undefined ? undefined : text(o.turnstile_token, 1, 2048, "turnstile_token"),
+    turnstileToken: o.turnstile_token == null ? undefined : text(o.turnstile_token, 1, 2048, "turnstile_token"),
   };
 }
 
@@ -109,6 +106,13 @@ function isAfterHours(hours: Hours | null): boolean {
   if (!hours) return false;
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: hours.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
   return time < hours.open || time >= hours.close;
+}
+
+// A bundle line keeps its components so cancelling can give back exactly what the order took.
+function snapshot(l: { p: Product; components: Component[] }): string {
+  if (l.p.kind !== "bundle") return l.p.options;
+  const components = l.components.map((c) => ({ variant_id: c.id, name: [c.name, ...Object.values(JSON.parse(c.options) as Record<string, string>)].join(" "), qty: c.qty }));
+  return JSON.stringify({ ...JSON.parse(l.p.options), components });
 }
 
 const publicToken = () =>
@@ -146,13 +150,17 @@ checkout.post("/", async (c) => {
     .bind(...ids)
     .all<Product>();
   const byId = new Map(results.map((p) => [p.id, p]));
+  const parts = await componentsOf(db, ids.filter((id) => byId.get(id)?.kind === "bundle"));
   const missing = ids.filter((id) => {
     const p = byId.get(id);
-    return !p || p.status !== "active" || p.kind !== "simple";
+    if (!p || p.status !== "active") return true;
+    if (p.kind === "simple") return false;
+    const components = parts.get(id) ?? [];
+    return p.kind !== "bundle" || components.length === 0 || components.some((c) => c.status !== "active" || c.kind !== "simple");
   });
   if (missing.length) return c.json({ error: "unavailable", variant_ids: missing }, 409);
 
-  const lines = ids.map((id) => ({ id, qty: input.lines.get(id)!, p: byId.get(id)! }));
+  const lines = ids.map((id) => ({ id, qty: input.lines.get(id)!, p: byId.get(id)!, components: parts.get(id) ?? [] }));
   if (lines.some((l) => l.p.min_age !== null) && !input.ageConfirmed) fail("age_confirmation_required");
   const subtotal = lines.reduce((sum, l) => sum + l.p.price_cents * l.qty, 0);
   const rate = selectShippingRate(rates, input.rateId, input.address.country, subtotal);
@@ -175,14 +183,15 @@ checkout.post("/", async (c) => {
       Date.now() + (useStripe ? STRIPE_EXPIRY_MS : options.expiry_days * 864e5), subtotal, shipping, method.surcharge_cents, total, currency,
       Number(isAfterHours(hours)), token, Date.now(),
     );
-  const reserve = lines.map((l) => db.prepare("UPDATE variants SET stock = stock - ? WHERE id = ? AND stock IS NOT NULL").bind(l.qty, l.id));
+  const need = lines.flatMap((l): Part[] => [{ id: l.id, qty: l.qty }, ...l.components.map((c) => ({ id: c.id, qty: c.qty * l.qty }))]);
+  const reserve = decrementStock(db, need);
   const itemStmts = lines.map((l) =>
     db
       .prepare(
         `INSERT INTO order_items (order_id, variant_id, name, options, unit_price_cents, vat_rate_bp, quantity)
          VALUES ((SELECT id FROM orders WHERE public_token = ?), ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(token, l.id, l.p.name, l.p.options, l.p.price_cents, l.p.vat_rate_bp, l.qty),
+      .bind(token, l.id, l.p.name, snapshot(l), l.p.price_cents, l.p.vat_rate_bp, l.qty),
   );
   let batch: D1Result<unknown>[];
   try {
@@ -190,20 +199,14 @@ checkout.post("/", async (c) => {
     batch = await db.batch([
       orderStmt,
       ...itemStmts,
-      ...reserve,
+      reserve,
       db.prepare("SELECT number FROM orders WHERE public_token = ?").bind(token),
     ]);
   } catch (err) {
-    const { results: rows } = await db
-      .prepare(`SELECT id, stock FROM variants WHERE id IN (${ids.map(() => "?").join(",")})`)
-      .bind(...ids)
-      .all<{ id: number; stock: number | null }>();
-    const short = lines.filter((l) => {
-      const stock = rows.find((r) => r.id === l.id)?.stock;
-      return stock != null && stock < l.qty;
-    });
-    if (short.length === 0) throw err;
-    return c.json({ error: "out_of_stock", variant_ids: short.map((l) => l.id) }, 409);
+    const short = await shortVariants(db, need);
+    const lacking = lines.filter((l) => short.includes(l.id) || l.components.some((c) => short.includes(c.id)));
+    if (lacking.length === 0) throw err;
+    return c.json({ error: "out_of_stock", variant_ids: lacking.map((l) => l.id) }, 409);
   }
 
   const orderId = batch[0].meta.last_row_id;
@@ -266,6 +269,16 @@ checkout.get("/orders/:token", async (c) => {
   }
   const { id: _id, payment_method: _method, ...summary } = order;
   return c.json({ ...summary, items, instructions_html });
+});
+
+checkout.get("/orders/:token/invoice", async (c) => {
+  const token = c.req.param("token");
+  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) return c.json({ error: "not_found" }, 404);
+  const row = await c.env.DB
+    .prepare("SELECT i.series, i.number, i.issued_at, i.data FROM invoices i JOIN orders o ON o.id = i.order_id WHERE o.public_token = ?")
+    .bind(token)
+    .first<InvoiceRow>();
+  return row ? c.body(invoiceHtml(row), 200, PAGE_HEADERS) : c.json({ error: "not_found" }, 404);
 });
 
 export default checkout;

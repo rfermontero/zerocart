@@ -1,0 +1,8 @@
+{% assign picked = products %}
+{% if section.settings.category != "" %}{% for category in categories %}{% if category.slug == section.settings.category %}{% assign picked = category.products %}{% endif %}{% endfor %}{% endif %}
+<section class="grid-section">
+  {% if section.settings.title %}<h2>{{ section.settings.title }}</h2>{% endif %}
+  <ul class="product-grid">
+    {% for product in picked limit: section.settings.limit %}<li>{% include 'snippets/product-card' %}</li>{% endfor %}
+  </ul>
+</section>

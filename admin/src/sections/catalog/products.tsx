@@ -1,11 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../../i18n";
-import { type Category, call, errorText, type FieldDef, type Image, type Product } from "./api";
+import { type Category, type ComponentOption, call, errorText, type FieldDef, type Image, type Product } from "./api";
 import { ProductImages } from "./images";
 
 type ListRow = { id: number; name: string; status: string; price_cents: number | null };
 
 type VariantDraft = { id?: number; sku: string; options: string; price: string; stock: string };
+
+type ComponentDraft = { variant_id: string; quantity: string };
 
 type Draft = {
   slug: string;
@@ -17,6 +19,8 @@ type Draft = {
   seo_title: string;
   seo_description: string;
   custom: Record<string, string | number | boolean>;
+  kind: string;
+  components: ComponentDraft[];
   category_ids: number[];
   variants: VariantDraft[];
 };
@@ -31,6 +35,8 @@ const emptyDraft = (): Draft => ({
   seo_title: "",
   seo_description: "",
   custom: {},
+  kind: "simple",
+  components: [],
   category_ids: [],
   variants: [{ sku: "", options: "", price: "0", stock: "" }],
 });
@@ -56,6 +62,8 @@ const toDraft = (p: Product): Draft => ({
   seo_title: p.seo_title ?? "",
   seo_description: p.seo_description ?? "",
   custom: p.custom,
+  kind: p.kind,
+  components: p.components.map((c) => ({ variant_id: String(c.variant_id), quantity: String(c.quantity) })),
   category_ids: p.category_ids,
   variants: p.variants.map((v) => ({
     id: v.id,
@@ -71,13 +79,14 @@ const toPayload = (d: Draft) => ({
   name: d.name,
   description: d.description || null,
   status: d.status,
-  kind: "simple",
+  kind: d.kind,
   vat_rate_bp: Math.round(Number(d.vat) * 100),
   min_age: d.min_age === "" ? null : Number(d.min_age),
   custom: Object.fromEntries(Object.entries(d.custom).filter(([, v]) => v !== "")),
   seo_title: d.seo_title || null,
   seo_description: d.seo_description || null,
   category_ids: d.category_ids,
+  components: d.kind === "bundle" ? d.components.map((c) => ({ variant_id: Number(c.variant_id), quantity: Number(c.quantity) })) : [],
   variants: d.variants.map((v) => ({
     id: v.id,
     sku: v.sku || null,
@@ -135,15 +144,17 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [parts, setParts] = useState<ComponentOption[]>([]);
   const [schema, setSchema] = useState<FieldDef[]>([]);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    Promise.all([call<Category[]>("GET", "/categories"), call<FieldDef[]>("GET", "/product-fields")]).then(
-      ([c, s]) => {
+    Promise.all([call<Category[]>("GET", "/categories"), call<FieldDef[]>("GET", "/product-fields"), call<ComponentOption[]>("GET", "/components")]).then(
+      ([c, s, p]) => {
         setCategories(c);
         setSchema(s);
+        setParts(p);
       },
       (e) => setError(errorText(e)),
     );
@@ -225,6 +236,13 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
         </select>
       </label>
       <label>
+        {t("catalog.product.kind")}
+        <select value={draft.kind} onChange={(e) => update({ kind: e.currentTarget.value })}>
+          <option value="simple">{t("catalog.kind.simple")}</option>
+          <option value="bundle">{t("catalog.kind.bundle")}</option>
+        </select>
+      </label>
+      <label>
         {t("catalog.product.vat")}
         <input type="number" required min="0" max="100" step="0.01" value={draft.vat} onInput={(e) => update({ vat: e.currentTarget.value })} />
       </label>
@@ -262,6 +280,25 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
           {t("catalog.variant.add")}
         </button>
       </fieldset>
+
+      {draft.kind === "bundle" && (
+        <fieldset>
+          <legend>{t("catalog.components")}</legend>
+          {draft.components.map((c, i) => (
+            <div key={i}>
+              <select value={c.variant_id} onChange={(e) => update({ components: draft.components.map((x, j) => (j === i ? { ...x, variant_id: e.currentTarget.value } : x)) })}>
+                <option value="" />
+                {parts.map((p) => (
+                  <option key={p.variant_id} value={p.variant_id}>{Object.keys(p.options).length ? `${p.name} (${formatOptions(p.options)})` : p.name}</option>
+                ))}
+              </select>
+              <input type="number" min="1" max="99" aria-label={t("catalog.component.qty")} value={c.quantity} onInput={(e) => update({ components: draft.components.map((x, j) => (j === i ? { ...x, quantity: e.currentTarget.value } : x)) })} />
+              <button type="button" onClick={() => update({ components: draft.components.filter((_, j) => j !== i) })}>{t("catalog.delete")}</button>
+            </div>
+          ))}
+          <button type="button" onClick={() => update({ components: [...draft.components, { variant_id: "", quantity: "1" }] })}>{t("catalog.component.add")}</button>
+        </fieldset>
+      )}
 
       {schema.length > 0 && (
         <fieldset>
