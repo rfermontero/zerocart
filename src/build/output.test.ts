@@ -119,22 +119,43 @@ describe("site output", () => {
 });
 
 describe("store repos get the zerocart admin and client", () => {
-  const packageDir = fixture("package");
+  // A stand-in for the zerocart package: its prebuilt admin and client, and its admin headers.
+  async function makePackage(): Promise<string> {
+    const pkg = await mkdtemp(join(tmpdir(), "zc-pkg-"));
+    await mkdir(join(pkg, "dist", "site", "admin"), { recursive: true });
+    await mkdir(join(pkg, "dist", "site", "_zc"), { recursive: true });
+    await mkdir(join(pkg, "public"), { recursive: true });
+    await writeFile(join(pkg, "dist", "site", "admin", "index.html"), '<!doctype html><title>Admin</title><script type="module" src="./app.js"></script>\n');
+    await writeFile(join(pkg, "dist", "site", "admin", "app.js"), 'console.log("admin");\n');
+    await writeFile(join(pkg, "dist", "site", "_zc", "zc.js"), 'console.log("zc");\n');
+    await writeFile(join(pkg, "public", "_headers"), "/admin/*\n  Content-Security-Policy: default-src 'self'\n  X-Frame-Options: DENY\n");
+    return pkg;
+  }
 
   it("copies the package's admin, _zc and admin headers into the output", async () => {
-    await build({ packageDir, publicDir: join(dir, "store-public") });
-    expect(await readFile(join(out, "admin", "index.html"), "utf8")).toContain("<title>Admin</title>");
-    expect(existsSync(join(out, "admin", "app.js"))).toBe(true);
-    expect(await readFile(join(out, "_zc", "zc.js"), "utf8")).toContain("zc");
-    expect((await readFile(join(out, "_headers"), "utf8")).startsWith("/admin/*\n  Content-Security-Policy: default-src 'self'\n  X-Frame-Options: DENY")).toBe(true);
+    const packageDir = await makePackage();
+    try {
+      await build({ packageDir, publicDir: join(dir, "store-public") });
+      expect(await readFile(join(out, "admin", "index.html"), "utf8")).toContain("<title>Admin</title>");
+      expect(existsSync(join(out, "admin", "app.js"))).toBe(true);
+      expect(await readFile(join(out, "_zc", "zc.js"), "utf8")).toContain("zc");
+      expect((await readFile(join(out, "_headers"), "utf8")).startsWith("/admin/*\n  Content-Security-Policy: default-src 'self'\n  X-Frame-Options: DENY")).toBe(true);
+    } finally {
+      await rm(packageDir, { recursive: true, force: true });
+    }
   });
 
   it("replaces an older admin build instead of mixing it with the new one", async () => {
-    await mkdir(join(out, "admin"), { recursive: true });
-    await writeFile(join(out, "admin", "stale.js"), "old admin");
-    await build({ packageDir, publicDir: join(dir, "store-public") });
-    expect(existsSync(join(out, "admin", "stale.js"))).toBe(false);
-    expect(await readFile(join(out, "admin", "index.html"), "utf8")).toContain("<title>Admin</title>");
+    const packageDir = await makePackage();
+    try {
+      await mkdir(join(out, "admin"), { recursive: true });
+      await writeFile(join(out, "admin", "stale.js"), "old admin");
+      await build({ packageDir, publicDir: join(dir, "store-public") });
+      expect(existsSync(join(out, "admin", "stale.js"))).toBe(false);
+      expect(await readFile(join(out, "admin", "index.html"), "utf8")).toContain("<title>Admin</title>");
+    } finally {
+      await rm(packageDir, { recursive: true, force: true });
+    }
   });
 
   it("fails with a clear error when the admin was not built", async () => {

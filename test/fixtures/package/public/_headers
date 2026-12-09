@@ -1,3 +1,0 @@
-/admin/*
-  Content-Security-Policy: default-src 'self'
-  X-Frame-Options: DENY
