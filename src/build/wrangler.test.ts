@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// wrangler.jsonc has // comments; JSON.parse needs them gone.
+// wrangler.jsonc has // comments and trailing commas; JSON.parse needs both gone.
 const config = JSON.parse(
-  readFileSync(join(import.meta.dirname, "../../wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
+  readFileSync(join(import.meta.dirname, "../../wrangler.jsonc"), "utf8")
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/,(\s*[}\]])/g, "$1"),
 );
 
 describe("wrangler.jsonc assets", () => {
