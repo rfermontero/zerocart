@@ -16,7 +16,7 @@
     "test": "vitest run",
     "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
     "build:client": "esbuild src/client/zc.ts --bundle --minify --target=es2020 --format=iife --outfile=dist/site/_zc/zc.js",
-    "build:cli": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/cli/zerocart.mjs",
+    "build:cli": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/cli/zerocart.mjs && chmod +x dist/cli/zerocart.mjs",
     "build:site": "npm run build:cli && node dist/cli/zerocart.mjs build --theme test/fixtures/theme --data test/fixtures/data/site.json"
   },
   "cloudflare": {
@@ -25,7 +25,7 @@
         "description": "32-byte master key, base64. Encrypts secrets stored in D1 (Stripe keys). Generate with `openssl rand -base64 32`."
       },
       "GOOGLE_CLIENT_ID": {
-        "description": "OAuth client ID for admin sign-in. Create it in Google Cloud Console → APIs & Services → Credentials."
+        "description": "OAuth client ID for admin sign-in. Create it in Google Cloud Console \u2192 APIs & Services \u2192 Credentials."
       },
       "GOOGLE_CLIENT_SECRET": {
         "description": "OAuth client secret for admin sign-in (same Google OAuth client as above)."
