@@ -73,7 +73,7 @@ export function customFields(input: unknown, schema: FieldDef[] | null): Record<
         if (f.required) fail(`custom.${f.key} is required`);
         continue;
       }
-      // an image is the id of an image row (existence is checked when saving); never a URL, so no script or data: URL reaches the theme
+      // an image is an image id, never a URL: no javascript: or data: value reaches the theme
       const valid =
         f.type === "image"
           ? typeof v === "number" && Number.isSafeInteger(v) && v > 0
