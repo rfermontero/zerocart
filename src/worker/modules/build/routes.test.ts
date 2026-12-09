@@ -9,11 +9,13 @@ const TOKEN = "build-token";
 const admin = "owner@example.com";
 const bytes = new Uint8Array([82, 73, 70, 70]);
 const bearer = { authorization: `Bearer ${TOKEN}` };
+// Non-GET admin requests send the Origin of the request URL (app.request uses http://localhost).
+const origin = { origin: "http://localhost" };
 const withEnv = (extra: Partial<Env> = {}) => ({ ...env, BUILD_TOKEN: TOKEN, ...extra }) as Env;
 
 async function sessionHeaders(): Promise<Record<string, string>> {
   await env.DB.prepare("INSERT INTO admins (email, created_at) VALUES (?, 1)").bind(admin).run();
-  return { cookie: `${SESSION_COOKIE}=${await createSession(env.DB, admin)}` };
+  return { ...origin, cookie: `${SESSION_COOKIE}=${await createSession(env.DB, admin)}` };
 }
 
 async function seedCatalog(): Promise<void> {
@@ -145,7 +147,7 @@ describe("theme settings", () => {
   it("PUT needs an admin session", async () => {
     const res = await build.request(
       "/theme-settings",
-      { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" },
+      { method: "PUT", headers: { ...origin, "content-type": "application/json" }, body: "{}" },
       withEnv(),
     );
     expect(res.status).toBe(401);
@@ -166,7 +168,7 @@ describe("publish", () => {
   });
 
   it("needs an admin session", async () => {
-    const res = await build.request("/publish", { method: "POST" }, withEnv({ DEPLOY_HOOK_URL: "https://x.test" }));
+    const res = await build.request("/publish", { method: "POST", headers: origin }, withEnv({ DEPLOY_HOOK_URL: "https://x.test" }));
     expect(res.status).toBe(401);
   });
 
