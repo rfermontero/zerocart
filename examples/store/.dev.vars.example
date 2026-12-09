@@ -1,0 +1,18 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+# 32-byte master key, base64. Encrypts secrets stored in D1. Generate: openssl rand -base64 32
+ZC_SECRET_KEY=
+# Google OAuth client for admin sign-in (redirect URI: https://<your-store>/api/auth/callback/google)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Comma-separated emails allowed to sign in to the admin
+ADMIN_EMAILS=
+# Shared secret the build uses to read the catalog. `zerocart dev` generates it for you.
+BUILD_TOKEN=
+# Optional: Turnstile on the checkout form. Local checkout without it: ZC_INSECURE_SKIP_TURNSTILE=1 (never in production)
+# TURNSTILE_SITE_KEY=
+# TURNSTILE_SECRET=
+# ZC_INSECURE_SKIP_TURNSTILE=1
+# Optional: customer emails through Resend
+# RESEND_API_KEY=
+# Optional: Publish button (Workers Builds deploy hook)
+# DEPLOY_HOOK_URL=

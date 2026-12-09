@@ -1,0 +1,24 @@
+<article class="product">
+  <div class="gallery">
+    {% for image in product.images %}<img src="{{ image | image_url: 960 }}" srcset="{{ image | image_srcset }}" sizes="(min-width: 60rem) 50vw, 100vw" alt="{{ image.alt }}"{% if forloop.first %} fetchpriority="high"{% else %} loading="lazy"{% endif %}>{% endfor %}
+  </div>
+  <div class="buy">
+    <h1>{{ product.name }}</h1>
+    {% if product.min_age %}<p class="age-notice">Adults only ({{ product.min_age }}+)</p>{% endif %}
+    {% if product.description %}<p class="pre">{{ product.description }}</p>{% endif %}
+    {% if product.variants.size > 0 %}
+    <label for="variant">Option</label>
+    <select id="variant" name="variant" data-zc-variant>
+      {% for variant in product.variants %}<option value="{{ variant.id }}">{{ variant.sku }}</option>{% endfor %}
+    </select>
+    {% for variant in product.variants %}
+    <p class="price" data-variant="{{ variant.id }}"{% unless forloop.first %} hidden{% endunless %}>{{ variant.price_cents | money }}</p>
+    <p class="stock" data-variant="{{ variant.id }}"{% unless forloop.first %} hidden{% endunless %}>Stock: <span data-zc-stock="{{ variant.id }}"></span></p>
+    {% endfor %}
+    <button type="button" class="button" data-zc-variant-add data-zc-add="{{ product.variants.first.id }}">Add to cart</button>
+    {% else %}
+    <p>This product is not available.</p>
+    {% endif %}
+  </div>
+</article>
+{% if product.description %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":{{ product.name | json_script }},"description":{{ product.description | json_script }}}</script>{% endif %}
