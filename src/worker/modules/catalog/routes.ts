@@ -26,6 +26,14 @@ catalog.get("/storage", (c) => c.json({ driver: storageFor(c.env).driver }));
 
 catalog.get("/product-fields", async (c) => c.json((await productFieldSchema(c.env.DB)) ?? []));
 
+// Simple variants a bundle can contain, for the bundle editor.
+catalog.get("/components", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT v.id AS variant_id, p.name, v.options, v.stock FROM variants v JOIN products p ON p.id = v.product_id WHERE p.kind = 'simple' AND p.status <> 'archived' ORDER BY p.name, v.position, v.id",
+  ).all<{ variant_id: number; name: string; options: string; stock: number | null }>();
+  return c.json(results.map((r) => ({ ...r, options: JSON.parse(r.options) })));
+});
+
 catalog.get("/categories", async (c) => {
   const { results } = await c.env.DB.prepare(`SELECT ${CATEGORY_COLUMNS} FROM categories ORDER BY position, id`).all();
   return c.json(results);

@@ -28,7 +28,10 @@ export type Product = {
   category_ids: number[];
   variants: Variant[];
   images: Image[];
+  components: { variant_id: number; quantity: number }[];
 };
+
+export type ComponentOption = { variant_id: number; name: string; options: Record<string, string>; stock: number | null };
 
 export type FieldDef = {
   key: string;

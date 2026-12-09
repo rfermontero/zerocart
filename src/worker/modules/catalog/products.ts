@@ -6,6 +6,7 @@ const KINDS = ["simple", "bundle"] as const;
 // shortcut: one statement per variant in one batch, D1 counts each statement against 50 queries per invocation; chunk when bundles need more
 const MAX_VARIANTS = 30;
 const MAX_CATEGORIES = 50;
+const MAX_COMPONENTS = 20;
 
 export type VariantInput = {
   id?: number;
@@ -14,6 +15,8 @@ export type VariantInput = {
   price_cents: number;
   stock: number | null;
 };
+
+export type ComponentInput = { variant_id: number; quantity: number };
 
 export type ProductInput = {
   slug: string;
@@ -29,6 +32,7 @@ export type ProductInput = {
   seo_description: string | null;
   category_ids: number[];
   variants: VariantInput[];
+  components: ComponentInput[];
 };
 
 export async function productFieldSchema(db: D1Database): Promise<FieldDef[] | null> {
@@ -44,12 +48,16 @@ export function parseProduct(body: unknown, schema: FieldDef[] | null): ProductI
     fail(`variants must have 1 to ${MAX_VARIANTS} items`);
   }
   if (!Array.isArray(categoryIds) || categoryIds.length > MAX_CATEGORIES) fail(`category_ids must have at most ${MAX_CATEGORIES} items`);
+  const kind = body.kind == null ? "simple" : oneOf(body.kind, "kind", KINDS);
+  const components = parseComponents(body.components);
+  if (kind === "bundle" && (variants.length !== 1 || components.length === 0)) fail("a bundle needs exactly one variant and at least one component");
+  if (kind === "simple" && components.length > 0) fail("only bundles can have components");
   return {
     slug: slug(body.slug),
     name: text(body.name, "name", 200),
     description: optText(body.description, "description", 10000),
     status: oneOf(body.status, "status", STATUSES),
-    kind: body.kind == null ? "simple" : oneOf(body.kind, "kind", KINDS),
+    kind,
     vat_rate_bp: int(body.vat_rate_bp, "vat_rate_bp", 0, 10000),
     min_age: body.min_age == null ? null : int(body.min_age, "min_age", 0, 99),
     custom,
@@ -58,7 +66,19 @@ export function parseProduct(body: unknown, schema: FieldDef[] | null): ProductI
     seo_description: optText(body.seo_description, "seo_description", 500),
     category_ids: [...new Set(categoryIds.map((id) => int(id, "category_ids", 1, Number.MAX_SAFE_INTEGER)))],
     variants: variants.map(parseVariant),
+    components,
   };
+}
+
+function parseComponents(input: unknown): ComponentInput[] {
+  if (input == null) return [];
+  if (!Array.isArray(input) || input.length > MAX_COMPONENTS) fail(`components must have at most ${MAX_COMPONENTS} items`);
+  const components = input.map((c) => {
+    if (!isObject(c)) fail("components must be objects");
+    return { variant_id: int(c.variant_id, "component variant_id", 1, Number.MAX_SAFE_INTEGER), quantity: int(c.quantity, "component quantity", 1, 99) };
+  });
+  if (new Set(components.map((c) => c.variant_id)).size !== components.length) fail("a component can appear only once");
+  return components;
 }
 
 function parseVariant(v: unknown): VariantInput {
@@ -77,6 +97,17 @@ export async function saveProduct(db: D1Database, id: number | null, p: ProductI
   if (id !== null && !(await db.prepare("SELECT 1 FROM products WHERE id = ?").bind(id).first())) return null;
   if (await countIn(db, "categories", p.category_ids) !== p.category_ids.length) fail("category_ids contains an unknown category");
   if (await countIn(db, "images", [...new Set(p.image_ids)]) !== new Set(p.image_ids).size) fail("a custom image field points to an unknown image");
+  if (p.components.length) {
+    const ids = p.components.map((c) => c.variant_id);
+    const row = await db
+      .prepare("SELECT COUNT(*) AS n FROM variants v JOIN products p ON p.id = v.product_id WHERE p.kind = 'simple' AND v.id IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(ids))
+      .first<{ n: number }>();
+    if (row?.n !== ids.length) fail("components must be variants of simple products");
+  }
+  if (p.kind === "bundle" && id !== null && (await db.prepare("SELECT 1 FROM bundle_items bi JOIN variants v ON v.id = bi.component_variant_id WHERE v.product_id = ?").bind(id).first())) {
+    fail("a product used as a component cannot become a bundle");
+  }
 
   const keptIds = p.variants.flatMap((v) => (v.id !== undefined && id !== null ? [v.id] : []));
   if (id !== null && keptIds.length) {
@@ -125,6 +156,16 @@ export async function saveProduct(db: D1Database, id: number | null, p: ProductI
       stmts.push(db.prepare(`INSERT INTO variants (product_id, sku, options, price_cents, stock, position) VALUES (${pid}, ?, ?, ?, ?, ?)`).bind(...pre, ...row));
     }
   });
+  // Bundles have exactly one variant, so the subquery picks it; the components are replaced as a set.
+  if (id !== null) stmts.push(db.prepare("DELETE FROM bundle_items WHERE bundle_variant_id IN (SELECT id FROM variants WHERE product_id = ?)").bind(id));
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO bundle_items (bundle_variant_id, component_variant_id, quantity)
+         SELECT (SELECT id FROM variants WHERE product_id = ${pid}), json_extract(value, '$.variant_id'), json_extract(value, '$.quantity') FROM json_each(?)`,
+      )
+      .bind(...pre, JSON.stringify(p.components)),
+  );
 
   const results = await db.batch(stmts);
   return id ?? (results[0].meta.last_row_id as number);
@@ -133,7 +174,7 @@ export async function saveProduct(db: D1Database, id: number | null, p: ProductI
 type Row = Record<string, unknown>;
 
 export async function readProduct(db: D1Database, id: number): Promise<Row | null> {
-  const [product, variants, categories, images] = await db.batch([
+  const [product, variants, categories, images, components] = await db.batch([
     db
       .prepare("SELECT id, slug, name, description, status, kind, vat_rate_bp, min_age, custom, seo_title, seo_description, created_at, updated_at FROM products WHERE id = ?")
       .bind(id),
@@ -144,6 +185,9 @@ export async function readProduct(db: D1Database, id: number): Promise<Row | nul
         "SELECT id, alt, position, variant_id, (SELECT json_group_array(kind) FROM image_files f WHERE f.image_id = images.id) AS kinds FROM images WHERE product_id = ? ORDER BY position, id",
       )
       .bind(id),
+    db
+      .prepare("SELECT bi.component_variant_id AS variant_id, bi.quantity FROM bundle_items bi JOIN variants v ON v.id = bi.bundle_variant_id WHERE v.product_id = ? ORDER BY bi.component_variant_id")
+      .bind(id),
   ]);
   const row = product.results[0] as Row | undefined;
   if (!row) return null;
@@ -153,6 +197,7 @@ export async function readProduct(db: D1Database, id: number): Promise<Row | nul
     category_ids: (categories.results as { category_id: number }[]).map((c) => c.category_id),
     variants: (variants.results as Row[]).map((v) => ({ ...v, options: JSON.parse(v.options as string) })),
     images: (images.results as Row[]).map((i) => ({ ...i, kinds: JSON.parse(i.kinds as string) })),
+    components: components.results,
   };
 }
 

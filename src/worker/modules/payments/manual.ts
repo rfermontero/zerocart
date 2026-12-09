@@ -26,7 +26,7 @@ export function parseManualMethods(input: unknown): ManualMethod[] {
 }
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
 
 // Escape first, then apply the only markup allowed: paragraphs, <br>, **bold**, http(s) links, variables.
 export function renderInstructions(md: string, vars: Record<string, string>): string {

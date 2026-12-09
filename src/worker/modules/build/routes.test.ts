@@ -206,3 +206,18 @@ describe("publish", () => {
     expect(await getSetting(env.DB, "build.last_publish", null)).toBeNull();
   });
 });
+
+describe("GET /export stock of bundles", () => {
+  it("exports what a bundle can actually sell instead of its own untracked stock", async () => {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO products (id, slug, name, status, kind, vat_rate_bp, created_at, updated_at) VALUES (50, 'pack', 'Pack', 'active', 'bundle', 2100, ?, ?)").bind(now, now),
+      env.DB.prepare("INSERT INTO products (id, slug, name, status, kind, vat_rate_bp, created_at, updated_at) VALUES (51, 'tee', 'Tee', 'active', 'simple', 2100, ?, ?)").bind(now, now),
+      env.DB.prepare("INSERT INTO variants (id, product_id, sku, options, price_cents, stock, position) VALUES (50, 50, 'PACK', '{}', 900, NULL, 0)"),
+      env.DB.prepare("INSERT INTO variants (id, product_id, sku, options, price_cents, stock, position) VALUES (51, 51, 'TEE', '{}', 500, 3, 0)"),
+      env.DB.prepare("INSERT INTO bundle_items (bundle_variant_id, component_variant_id, quantity) VALUES (50, 51, 2)"),
+    ]);
+    const body = (await (await build.request("/export", { headers: bearer }, withEnv())).json()) as { variants: { id: number; stock: number | null }[] };
+    expect(Object.fromEntries(body.variants.map((v) => [v.id, v.stock]))).toEqual({ 50: 1, 51: 3 });
+  });
+});
