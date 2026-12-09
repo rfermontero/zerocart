@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGE_KEY, denyTarget, gateRequired } from "./age";
+import { AGE_KEY, denyTarget, gateRequired, rememberAge, storedAge } from "./age";
 
 describe("gateRequired", () => {
   it("shows the gate when the store has it on and this browser has not confirmed", () => {
@@ -25,5 +25,26 @@ describe("denyTarget", () => {
 
   it.each([undefined, "", "javascript:alert(1)", "//evil.example", "/\\evil.example"])("falls back to / for %s", (value) => {
     expect(denyTarget(value)).toBe("/");
+  });
+});
+
+describe("age storage", () => {
+  const working = () => {
+    const data = new Map<string, string>();
+    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) } as unknown as Storage;
+  };
+  const blocked = () => {
+    throw new DOMException("denied", "SecurityError");
+  };
+
+  it("remembers a confirmation and reads it back", () => {
+    const storage = working();
+    rememberAge(() => storage);
+    expect(storedAge(() => storage)).toBe("1");
+  });
+
+  it("treats blocked storage as not confirmed, and never throws", () => {
+    expect(storedAge(blocked)).toBeNull();
+    expect(() => rememberAge(blocked)).not.toThrow();
   });
 });

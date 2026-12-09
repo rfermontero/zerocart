@@ -1,4 +1,4 @@
-import { AGE_KEY, denyTarget, gateRequired } from "./age";
+import { denyTarget, gateRequired, rememberAge, storedAge } from "./age";
 import { addLine, assertLine, count, parseLines, setLine, validLine, type Line } from "./cart";
 import { checkoutBody, stockIds } from "./request";
 
@@ -65,7 +65,7 @@ async function checkout(form: HTMLFormElement) {
 document.addEventListener("click", (e) => {
   const el = e.target instanceof Element ? e.target : null;
   if (el?.closest("[data-zc-age-confirm]")) {
-    localStorage.setItem(AGE_KEY, "1");
+    rememberAge(() => localStorage);
     gates().forEach((g) => (g.hidden = true));
   }
   const deny = el?.closest<HTMLElement>("[data-zc-age-deny]");
@@ -84,7 +84,7 @@ document.addEventListener("click", (e) => {
 const gates = () => document.querySelectorAll<HTMLElement>("body [data-zc-age-gate]");
 
 function ageGate() {
-  if (gateRequired(document.documentElement.dataset.zcAgeGate, localStorage.getItem(AGE_KEY))) gates().forEach((el) => el.removeAttribute("hidden"));
+  if (gateRequired(document.documentElement.dataset.zcAgeGate, storedAge(() => localStorage))) gates().forEach((el) => el.removeAttribute("hidden"));
 }
 
 function init() {
