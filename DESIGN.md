@@ -92,7 +92,7 @@ Audience: developers first; non-technical merchants as the final operator.
   bundle's VAT rate, components listed as information.
 - **Age-restricted products:** optional `min_age` per product. It adds a configurable notice on the
   product page and cart, and, only when the cart contains one, Stripe's required terms checkbox
-  (`consent_collection.terms_of_service`) reworded as "I am over 18 and accept the terms". A store
+  (`consent_collection.terms_of_service`; text in `payments.stripe.age_consent_text`, Spanish by default). The Stripe Dashboard needs the terms of sale URL (Settings → Public details) before the checkbox appears reworded as "I am over 18 and accept the terms". A store
   setting adds an **age gate on entry** (remembered in `localStorage`) and the footer notice
   `{{ store.age_notice }}`. Checkout is never blocked by time of day.
 - **Order handling hours:** optional window (e.g. 08:00–22:00 Europe/Madrid). Orders placed outside it
@@ -252,7 +252,7 @@ CREATE TABLE action_runs (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFE
 
 Order flow: `POST /api/checkout` (Turnstile-verified) re-reads prices/stock from D1. **Manual method:**
 inserts an `awaiting_payment` order, decrements stock at once (`stock_reserved = 1`) and returns the
-instructions; "Mark as paid" issues the invoice; expiry or cancel restores stock. **Stripe:** inserts a `pending` order, reserves stock at once (`stock_reserved = 1`, like manual) with a 30 min expiry, and creates the Checkout Session; if Stripe fails the order is cancelled and stock restored. The `checkout.session.completed` webhook (signature verified, deduplicated via `stripe_events`) moves it to `paid` and stores the final amount, promotion codes included. `checkout.session.expired` cancels it and releases stock. A payment that arrives for an order already cancelled becomes `needs_review` for a manual refund. Paid orders get the next invoice number in the same `batch()`.
+instructions; "Mark as paid" issues the invoice; expiry or cancel restores stock. **Stripe:** inserts a `pending` order, reserves stock at once (`stock_reserved = 1`, like manual) with a 30 min expiry, and creates the Checkout Session; if Stripe fails the order is cancelled and stock restored. The `checkout.session.completed` webhook (signature verified, deduplicated via `stripe_events`) moves it to `paid` and stores the final amount, promotion codes included. `checkout.session.expired` cancels it and releases stock. A payment that arrives for an order already cancelled becomes `needs_review` for a manual refund. Paid orders get the next invoice number in the same `batch()`. Refunds are full only: a partial refund made in the Stripe Dashboard is ignored, and a refund (from the admin or Stripe) never restores stock, because the goods were sold.
 
 ## Open questions
 
