@@ -8,5 +8,9 @@ export type OrderEvent =
   | "order.cancelled"
   | "order.refunded";
 
-// Contract shared by every module that changes an order; M6 implements it.
-export async function emitOrderEvent(_env: Env, _event: OrderEvent, _orderId: number): Promise<void> {}
+export async function emitOrderEvent(
+  _env: Env,
+  _ctx: Pick<ExecutionContext, "waitUntil">,
+  _event: OrderEvent,
+  _orderId: number,
+): Promise<void> {}
