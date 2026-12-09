@@ -6,6 +6,7 @@ import { setSetting } from "../../lib/settings";
 let cookie: string;
 beforeEach(async () => {
   await seedShop();
+  await setSetting(env.DB, "invoices", { series: "A", legal_name: "Mi Tienda SL", tax_id: "B12345678", address: "Calle 1", footer_note: null });
   cookie = await adminCookie();
 });
 
@@ -61,7 +62,7 @@ describe("GET /api/orders/:id", () => {
 
 describe("transitions", () => {
   it("mark-paid moves awaiting_payment to paid once", async () => {
-    const o = await makeOrder({});
+    const o = await makeOrder({ lines: [{ variantId: 1, qty: 1 }] });
     expect((await admin(`/api/orders/${o.id}/mark-paid`, { method: "POST" })).status).toBe(200);
     expect(await status(o.id)).toBe("paid");
     const again = await admin(`/api/orders/${o.id}/mark-paid`, { method: "POST" });
@@ -74,7 +75,7 @@ describe("transitions", () => {
   });
 
   it("mark-shipped needs paid and stores tracking", async () => {
-    const o = await makeOrder({ status: "awaiting_payment" });
+    const o = await makeOrder({ status: "awaiting_payment", lines: [{ variantId: 1, qty: 1 }] });
     expect((await admin(`/api/orders/${o.id}/mark-shipped`, json("POST", { tracking: "X1" }, cookie))).status).toBe(409);
     await admin(`/api/orders/${o.id}/mark-paid`, { method: "POST" });
     expect((await admin(`/api/orders/${o.id}/mark-shipped`, json("POST", { tracking: "X1" }, cookie))).status).toBe(200);

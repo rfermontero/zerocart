@@ -1,6 +1,6 @@
 // Shared by the Worker (manual payment instructions) and the Node build (the markdown Liquid filter).
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
 
 // Checked after escaping, so no quote can end the href attribute. Protocol-relative and backslash targets are refused.
 const SAFE_HREF = /^(https?:\/\/|mailto:|\/(?![/\\]))[^\s"'<>]*$/i;

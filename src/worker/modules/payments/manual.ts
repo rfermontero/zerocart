@@ -1,6 +1,8 @@
 import { renderMarkdown } from "../../../shared/markdown";
 import { array, bool, fail, int, text } from "../checkout/validate";
 
+export { escapeHtml } from "../../../shared/markdown";
+
 export type ManualMethod = {
   id: string;
   name: string;

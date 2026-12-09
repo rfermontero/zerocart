@@ -33,5 +33,14 @@
   "settings.store.route.checkout_cancel": "Pago cancelado",
   "settings.store.save": "Guardar tienda",
   "settings.store.saved": "Tienda guardada.",
-  "settings.store.error": "No se pudo guardar la tienda. Revisa los campos e inténtalo de nuevo."
+  "settings.store.error": "No se pudo guardar la tienda. Revisa los campos e inténtalo de nuevo.",
+  "settings.invoices.title": "Facturas",
+  "settings.invoices.series": "Serie (p. ej. A)",
+  "settings.invoices.legal_name": "Razón social",
+  "settings.invoices.tax_id": "NIF / CIF",
+  "settings.invoices.address": "Dirección del emisor",
+  "settings.invoices.footer_note": "Nota al pie",
+  "settings.invoices.save": "Guardar",
+  "settings.invoices.saved": "Guardado.",
+  "settings.invoices.error": "No se pudieron guardar los ajustes de facturación. Revisa los campos e inténtalo de nuevo."
 }

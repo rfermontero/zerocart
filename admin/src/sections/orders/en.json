@@ -26,5 +26,7 @@
   "orders.status.shipped": "Shipped",
   "orders.status.cancelled": "Cancelled",
   "orders.status.refunded": "Refunded",
-  "orders.status.needs_review": "Needs review"
+  "orders.status.needs_review": "Needs review",
+  "orders.invoice.view": "Invoice",
+  "orders.invoice.issue": "Issue invoice"
 }

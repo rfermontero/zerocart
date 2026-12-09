@@ -33,5 +33,14 @@
   "settings.store.route.checkout_cancel": "Checkout cancel",
   "settings.store.save": "Save store",
   "settings.store.saved": "Store saved.",
-  "settings.store.error": "Could not save the store. Check the fields and try again."
+  "settings.store.error": "Could not save the store. Check the fields and try again.",
+  "settings.invoices.title": "Invoices",
+  "settings.invoices.series": "Series (e.g. A)",
+  "settings.invoices.legal_name": "Legal name",
+  "settings.invoices.tax_id": "NIF / CIF",
+  "settings.invoices.address": "Issuer address",
+  "settings.invoices.footer_note": "Footer note",
+  "settings.invoices.save": "Save",
+  "settings.invoices.saved": "Saved.",
+  "settings.invoices.error": "Could not save the invoice settings. Check the fields and try again."
 }

@@ -76,7 +76,7 @@ export function withCsp(html: string): string {
   return html.replace(/<head\b[^>]*>/i, (open) => open + meta);
 }
 // The attributes tell zc.js to show the theme's age gate; the gate markup itself is the theme's.
-export function withAgeGate(html: string, store: { age_gate?: unknown; min_age?: unknown }): string {
+export function withAgeGate(html: string, store: Record<string, unknown>): string {
   if (store.age_gate !== true) return html;
   if (!/<html\b[^>]*>/i.test(html)) throw new Error("the layout has no <html>");
   const minAge = Number(store.min_age ?? 18);

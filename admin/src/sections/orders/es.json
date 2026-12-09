@@ -26,5 +26,7 @@
   "orders.status.shipped": "Enviado",
   "orders.status.cancelled": "Cancelado",
   "orders.status.refunded": "Reembolsado",
-  "orders.status.needs_review": "Revisar"
+  "orders.status.needs_review": "Revisar",
+  "orders.invoice.view": "Factura",
+  "orders.invoice.issue": "Emitir factura"
 }
