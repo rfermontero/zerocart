@@ -1,26 +1,158 @@
 {
   "settings": {
-    "store": { "name": "Tienda de prueba", "currency": "EUR", "url": "https://shop.example" },
-    "menus": { "header": [ { "label": "Camisetas", "type": "category", "value": "camisetas" }, { "label": "Aviso legal", "type": "page", "value": "aviso-legal" } ] },
-    "theme.settings": { "accent": "#112233" },
-    "theme.home_sections": [ { "type": "hero", "settings": { "title": "Hola" } } ]
+    "store": {
+      "name": "Tienda de prueba",
+      "currency": "EUR",
+      "url": "https://shop.example"
+    },
+    "menus": {
+      "header": [
+        {
+          "label": "Camisetas",
+          "type": "category",
+          "value": "camisetas"
+        },
+        {
+          "label": "Aviso legal",
+          "type": "page",
+          "value": "aviso-legal"
+        }
+      ]
+    },
+    "theme.settings": {
+      "accent": "#112233"
+    },
+    "theme.home_sections": [
+      {
+        "type": "hero",
+        "settings": {
+          "title": "Hola"
+        }
+      }
+    ]
   },
-  "categories": [ { "id": 1, "slug": "camisetas", "name": "Camisetas", "description": null, "parent_id": null, "position": 0, "seo_title": null, "seo_description": null } ],
-  "product_categories": [ { "product_id": 1, "category_id": 1 }, { "product_id": 2, "category_id": 1 } ],
+  "categories": [
+    {
+      "id": 1,
+      "slug": "camisetas",
+      "name": "Camisetas",
+      "description": null,
+      "parent_id": null,
+      "position": 0,
+      "seo_title": null,
+      "seo_description": null
+    }
+  ],
+  "product_categories": [
+    {
+      "product_id": 1,
+      "category_id": 1
+    },
+    {
+      "product_id": 2,
+      "category_id": 1
+    }
+  ],
   "products": [
-    { "id": 1, "slug": "camiseta-azul", "name": "Camiseta azul", "description": "Algodón", "kind": "simple", "vat_rate_bp": 2100, "min_age": null, "custom": { "material": "Algodón" }, "seo_title": null, "seo_description": null },
-    { "id": 2, "slug": "trampa", "name": "<img src=x onerror=alert(1)>", "description": "<script>alert(2)</script>", "kind": "simple", "vat_rate_bp": 2100, "min_age": null, "custom": {}, "seo_title": null, "seo_description": null }
+    {
+      "id": 1,
+      "slug": "camiseta-azul",
+      "name": "Camiseta azul",
+      "description": "Algodón",
+      "kind": "simple",
+      "vat_rate_bp": 2100,
+      "min_age": null,
+      "custom": {
+        "material": "Algodón",
+        "photo": 1
+      },
+      "seo_title": null,
+      "seo_description": null
+    },
+    {
+      "id": 2,
+      "slug": "trampa",
+      "name": "<img src=x onerror=alert(1)>",
+      "description": "<script>alert(2)</script>",
+      "kind": "simple",
+      "vat_rate_bp": 2100,
+      "min_age": null,
+      "custom": {},
+      "seo_title": null,
+      "seo_description": null
+    }
   ],
   "variants": [
-    { "id": 1, "product_id": 1, "sku": "CA-AZ-M", "options": { "size": "M" }, "price_cents": 1250, "stock": 4, "position": 0 },
-    { "id": 2, "product_id": 2, "sku": "TRAMPA", "options": {}, "price_cents": 999, "stock": null, "position": 0 }
+    {
+      "id": 1,
+      "product_id": 1,
+      "sku": "CA-AZ-M",
+      "options": {
+        "size": "M"
+      },
+      "price_cents": 1250,
+      "stock": 4,
+      "position": 0
+    },
+    {
+      "id": 2,
+      "product_id": 2,
+      "sku": "TRAMPA",
+      "options": {},
+      "price_cents": 999,
+      "stock": null,
+      "position": 0
+    }
   ],
-  "images": [ { "id": 1, "product_id": 1, "variant_id": null, "alt": "Camiseta azul de frente", "position": 0 } ],
+  "images": [
+    {
+      "id": 1,
+      "product_id": 1,
+      "variant_id": null,
+      "alt": "Camiseta azul de frente",
+      "position": 0
+    }
+  ],
   "image_files": [
-    { "image_id": 1, "kind": "w480", "mime": "image/webp", "width": 480, "height": 480, "sha256": "08008b1971c4e25c63e725bffadfba46ffa328bb44dffc23452d8f96f81453c3" },
-    { "image_id": 1, "kind": "w960", "mime": "image/webp", "width": 960, "height": 960, "sha256": "30f78c8a5c5160bf3c7a0d15cd4f29e2c21a2a4cb998d4be5164425d81eb0cde" },
-    { "image_id": 1, "kind": "original", "mime": "image/jpeg", "width": 2000, "height": 2000, "sha256": "ee8afae7ae018d2c35a4337ca0ec032e6f906b018c7b186607a9b1f44ed3ab1d" }
+    {
+      "image_id": 1,
+      "kind": "w480",
+      "mime": "image/webp",
+      "width": 480,
+      "height": 480,
+      "sha256": "08008b1971c4e25c63e725bffadfba46ffa328bb44dffc23452d8f96f81453c3"
+    },
+    {
+      "image_id": 1,
+      "kind": "w960",
+      "mime": "image/webp",
+      "width": 960,
+      "height": 960,
+      "sha256": "30f78c8a5c5160bf3c7a0d15cd4f29e2c21a2a4cb998d4be5164425d81eb0cde"
+    },
+    {
+      "image_id": 1,
+      "kind": "original",
+      "mime": "image/jpeg",
+      "width": 2000,
+      "height": 2000,
+      "sha256": "ee8afae7ae018d2c35a4337ca0ec032e6f906b018c7b186607a9b1f44ed3ab1d"
+    }
   ],
-  "pages": [ { "slug": "aviso-legal", "title": "Aviso legal", "body_md": "Texto legal", "template": null, "seo_title": null, "seo_description": null } ],
-  "redirects": [ { "from_path": "/viejo", "to_path": "/products/camiseta-azul" } ]
+  "pages": [
+    {
+      "slug": "aviso-legal",
+      "title": "Aviso legal",
+      "body_md": "Texto legal",
+      "template": null,
+      "seo_title": null,
+      "seo_description": null
+    }
+  ],
+  "redirects": [
+    {
+      "from_path": "/viejo",
+      "to_path": "/products/camiseta-azul"
+    }
+  ]
 }

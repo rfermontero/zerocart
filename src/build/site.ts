@@ -140,11 +140,17 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   if (existsSync(publicDir)) await cp(publicDir, outDir, { recursive: true, filter: (src) => src !== join(publicDir, "_headers") });
 
   const assets = await buildAssets(opts.themeDir, outDir);
+  // Verify a batch before writing any of it, so a failure leaves no writes in flight.
   for (let i = 0; i < site.media.length; i += 8) {
-    await Promise.all(
+    const batch = await Promise.all(
       site.media.slice(i, i + 8).map(async (m) => {
         const bytes = await fetchImage(m);
         if (createHash("sha256").update(bytes).digest("hex") !== m.sha256) throw new Error(`image ${m.id} ${m.kind}: checksum mismatch`);
+        return { m, bytes };
+      }),
+    );
+    await Promise.all(
+      batch.map(async ({ m, bytes }) => {
         await mkdir(dirname(join(outDir, m.url)), { recursive: true });
         await writeFile(join(outDir, m.url), bytes);
       }),

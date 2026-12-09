@@ -89,7 +89,7 @@ export const DEFAULT_ROUTES: Record<string, string> = {
   products: "/products",
 };
 
-const EMPTY: Record<FieldType, string | number | boolean> = { text: "", textarea: "", url: "", color: "#000000", number: 0, checkbox: false, select: "" };
+const EMPTY: Record<FieldType, string | number | boolean> = { text: "", textarea: "", url: "", color: "#000000", number: 0, checkbox: false, select: "", image: 0 };
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 // Stored theme values that no longer match the schema fall back to the default.
@@ -99,6 +99,13 @@ export function themeValues(fields: Field[], stored: unknown): Record<string, un
     const field = fields.find((f) => f.key === key);
     if (field && !fieldError(field, value)) values[key] = value;
   }
+  return values;
+}
+
+// Image custom fields hold an image id; the template gets the image itself (null when missing).
+function customValues(custom: Record<string, unknown>, fields: Field[], images: Map<number, unknown>): Record<string, unknown> {
+  const values = { ...custom };
+  for (const field of fields) if (field.type === "image") values[field.key] = images.get(values[field.key] as number) ?? null;
   return values;
 }
 
@@ -125,6 +132,7 @@ export function prepare(exp: ExportData, schema: ThemeSchema): Site {
 
   const variantsByProduct = Map.groupBy(exp.variants, (v) => v.product_id);
   const imagesByProduct = Map.groupBy(exp.images, (i) => i.product_id);
+  const imageById = new Map(exp.images.map((i) => [i.id, { id: i.id, alt: i.alt, files: filesByImage.get(i.id) ?? [] }]));
   const products: Product[] = exp.products.map((p) => {
     const variants = (variantsByProduct.get(p.id) ?? []).map((v) => ({ id: v.id, sku: v.sku, options: v.options, price_cents: v.price_cents, stock: v.stock }));
     const prices = variants.map((v) => v.price_cents);
@@ -135,17 +143,13 @@ export function prepare(exp: ExportData, schema: ThemeSchema): Site {
       description: p.description,
       kind: p.kind,
       min_age: p.min_age,
-      custom: p.custom,
+      custom: customValues(p.custom, schema.product_fields, imageById),
       seo_title: p.seo_title,
       seo_description: p.seo_description,
       url: fill(routes.product, p.slug),
       price_cents: prices.length ? Math.min(...prices) : null,
       variants,
-      images: (imagesByProduct.get(p.id) ?? []).map((i) => ({
-        id: i.id,
-        alt: i.alt,
-        files: filesByImage.get(i.id) ?? [],
-      })),
+      images: (imagesByProduct.get(p.id) ?? []).map((i) => imageById.get(i.id)!),
       categories: [],
     };
   });

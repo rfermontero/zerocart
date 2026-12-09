@@ -50,6 +50,12 @@ describe("buildSite rendering", () => {
     expect(html).not.toContain("<script>alert(2)");
   });
 
+  it("resolves an image custom field to its media URL", async () => {
+    await build();
+    const html = await page("products/camiseta-azul");
+    expect(html).toMatch(/<img class="photo" src="\/media\/[0-9a-f]{12}\/1-w480\.webp"/);
+  });
+
   it("refuses to build into the working directory", async () => {
     await expect(build({ outDir: process.cwd() })).rejects.toThrow("refusing to build");
   });

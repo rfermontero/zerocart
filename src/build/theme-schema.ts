@@ -1,5 +1,6 @@
 // Shared by the Worker (validates what the build and the admin send) and the Node build.
-export const FIELD_TYPES = ["text", "textarea", "url", "color", "number", "checkbox", "select"] as const;
+// image values are image ids (product custom fields resolve them to the image in the Liquid context)
+export const FIELD_TYPES = ["text", "textarea", "url", "color", "number", "checkbox", "select", "image"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 export interface Field {
@@ -53,6 +54,8 @@ export function fieldError(field: Field, value: unknown): string | null {
       return typeof value === "boolean" ? null : "must be true or false";
     case "select":
       return typeof value === "string" && (field.options ?? []).includes(value) ? null : "must be one of the options";
+    case "image":
+      return Number.isInteger(value) && (value as number) > 0 ? null : "must be an image id";
   }
 }
 

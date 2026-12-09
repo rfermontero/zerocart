@@ -1,11 +1,57 @@
 {
   "name": "fixture",
   "settings": [
-    { "key": "accent", "type": "color", "label": "Accent", "default": "#c9a227" },
-    { "key": "headline", "type": "text", "label": "Headline", "default": "Bienvenida" },
-    { "key": "layout", "type": "select", "label": "Layout", "options": ["grid", "list"], "default": "grid" }
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Accent",
+      "default": "#c9a227"
+    },
+    {
+      "key": "headline",
+      "type": "text",
+      "label": "Headline",
+      "default": "Bienvenida"
+    },
+    {
+      "key": "layout",
+      "type": "select",
+      "label": "Layout",
+      "options": [
+        "grid",
+        "list"
+      ],
+      "default": "grid"
+    }
   ],
-  "product_fields": [ { "key": "material", "type": "text", "label": "Material" } ],
-  "sections": [ { "type": "hero", "label": "Hero", "settings": [ { "key": "title", "type": "text", "label": "Title", "default": "Hola" } ] } ],
-  "budget": { "page_js_kb": 200, "page_total_kb": 1024 }
+  "product_fields": [
+    {
+      "key": "material",
+      "type": "text",
+      "label": "Material"
+    },
+    {
+      "key": "photo",
+      "type": "image",
+      "label": "Foto"
+    }
+  ],
+  "sections": [
+    {
+      "type": "hero",
+      "label": "Hero",
+      "settings": [
+        {
+          "key": "title",
+          "type": "text",
+          "label": "Title",
+          "default": "Hola"
+        }
+      ]
+    }
+  ],
+  "budget": {
+    "page_js_kb": 200,
+    "page_total_kb": 1024
+  }
 }
