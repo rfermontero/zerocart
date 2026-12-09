@@ -11,4 +11,4 @@ npx zerocart dev --theme ./theme
 - `templates/` has one file per route; `layout.liquid` wraps them all. `checkout.liquid` serves the checkout, its success and cancel pages.
 - `sections/` and `snippets/` are reusable pieces. `assets/theme.ts` is the storefront script (cart drawer, variants, checkout form), bundled with `theme.css`.
 - The checkout form posts the fields `POST /api/checkout` expects. Turnstile loads only on the checkout page.
-- The Markdown page body is shown as plain text until the Markdown filter lands.
+- Page bodies are Markdown: `{{ page.body_md | markdown }}` renders them safely.
