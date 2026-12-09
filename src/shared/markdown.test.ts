@@ -85,15 +85,30 @@ describe("renderMarkdown", () => {
     expect(html).not.toContain("<a ");
   });
 
-  it.each([
-    ["an unclosed bracket run", "[".repeat(5000)],
-    ["an unclosed link start run", "[a](".repeat(5000)],
-    ["a link without its closing paren, repeated", "[a](b".repeat(5000)],
-    ["an unclosed bold run", "**".repeat(5000)],
-    ["an unclosed italic run", "*".repeat(5000)],
-  ])("renders %s in under 20 ms", (_, md) => {
-    const start = performance.now();
-    renderMarkdown(md);
-    expect(performance.now() - start).toBeLessThan(20);
+  // Machine-independent: a linear renderer takes about 4x as long for 4x the input, a quadratic one about 16x.
+  const PATHOLOGICAL = [
+    ["an unclosed bracket run", "["],
+    ["an unclosed link start run", "[a]("],
+    ["a link without its closing paren, repeated", "[a](b"],
+    ["an unclosed bold run", "**"],
+    ["an unclosed italic run", "*"],
+  ] as const;
+  const cost = (unit: string, repeats: number) => {
+    const md = unit.repeat(repeats);
+    let best = Infinity;
+    for (let run = 0; run < 3; run++) {
+      const start = performance.now();
+      renderMarkdown(md);
+      best = Math.min(best, performance.now() - start);
+    }
+    return best;
+  };
+
+  it.each(PATHOLOGICAL)("scales linearly on %s", (_, unit) => {
+    renderMarkdown(unit.repeat(2500));
+    const small = Math.max(cost(unit, 2500), 1);
+    const large = cost(unit, 10000);
+    expect(large).toBeLessThan(small * 8);
+    expect(large).toBeLessThan(200);
   });
 });
