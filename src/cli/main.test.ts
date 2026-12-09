@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,6 +36,20 @@ describe("zerocart build", () => {
 
   it("needs BUILD_TOKEN when building from a source", async () => {
     expect(await main(["build", "--source", "https://shop.example"], {})).toBe(1);
+  });
+
+  it("builds an empty catalog from a source with no export yet only with --allow-empty-source", async () => {
+    const server = createServer((_req, res) => res.writeHead(404).end());
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      const args = ["build", "--theme", fixture("theme"), "--out", join(dir, "site"), "--public", join(dir, "none"), "--source", url];
+      expect(await main(args, { BUILD_TOKEN: "t" })).toBe(1);
+      expect(await main([...args, "--allow-empty-source"], { BUILD_TOKEN: "t" })).toBe(0);
+      expect(await readFile(join(dir, "site", "index.html"), "utf8")).toContain("<main>");
+    } finally {
+      server.close();
+    }
   });
 
   it("rejects unknown commands", async () => {

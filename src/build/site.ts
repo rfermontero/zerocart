@@ -18,6 +18,8 @@ export interface BuildOptions {
   outDir: string;
   publicDir?: string;
   source?: Source;
+  // A store that has no export yet (first deploy) or is unreachable builds an empty catalog, with a warning.
+  allowEmptySource?: boolean;
   // Offline export file; images are read from an images/ folder next to it.
   data?: string;
   // The zerocart package (store repos): its prebuilt admin, _zc and admin headers are copied in.
@@ -113,11 +115,31 @@ async function readTheme(themeDir: string): Promise<{ schema: ThemeSchema; budge
   return { schema: parseSchema(raw), budget: { page_js_kb: 200, page_total_kb: 1024, ...raw.budget } };
 }
 
+class SourceMissing extends Error {}
+
 async function request(source: Source, path: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(`${source.url}${path}`, { ...init, headers: { authorization: `Bearer ${source.token}`, ...init.headers } });
-  if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path} failed: ${res.status}`);
+  const headers = { authorization: `Bearer ${source.token}`, ...init.headers };
+  const res = await fetch(`${source.url}${path}`, { ...init, headers }).catch((error: Error) => {
+    throw new SourceMissing(`${init.method ?? "GET"} ${path} unreachable: ${error.message}`);
+  });
+  if (!res.ok) {
+    const error = res.status === 404 ? SourceMissing : Error;
+    throw new error(`${init.method ?? "GET"} ${path} failed: ${res.status}`);
+  }
   return res;
 }
+
+const EMPTY_EXPORT: ExportData = {
+  settings: {},
+  categories: [],
+  product_categories: [],
+  products: [],
+  variants: [],
+  images: [],
+  image_files: [],
+  pages: [],
+  redirects: [],
+};
 
 // Returns the package's own _headers rules (the admin ones).
 async function copyPackage(packageDir: string, outDir: string, publicDir: string): Promise<string> {
@@ -159,12 +181,18 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   if (opts.source) {
     const source = opts.source;
     const schema = { settings: theme.schema.settings, sections: theme.schema.sections, product_fields: theme.schema.product_fields };
-    await request(source, "/api/build/theme-schema", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(schema),
-    });
-    exp = (await (await request(source, "/api/build/export")).json()) as ExportData;
+    try {
+      await request(source, "/api/build/theme-schema", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(schema),
+      });
+      exp = (await (await request(source, "/api/build/export")).json()) as ExportData;
+    } catch (error) {
+      if (!opts.allowEmptySource || !(error instanceof SourceMissing)) throw error;
+      warnings.push(`${source.url} has no catalog export yet (${error.message}): building an empty catalog`);
+      exp = EMPTY_EXPORT;
+    }
     fetchImage = async (m) => new Uint8Array(await (await request(source, `/api/build/export/images/${m.id}/${m.kind}`)).arrayBuffer());
   } else {
     const dataFile = resolve(opts.data!);

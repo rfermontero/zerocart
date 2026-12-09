@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildSite } from "../build/site";
 
-const USAGE = "usage: zerocart build [--theme <dir>] [--out <dir>] [--public <dir>] (--source <url> | --data <file>)";
+const USAGE = "usage: zerocart build [--theme <dir>] [--out <dir>] [--public <dir>] [--allow-empty-source] (--source <url> | --data <file>)";
 
 export async function main(argv: string[], env: Record<string, string | undefined>, packageDir?: string): Promise<number> {
   let parsed;
@@ -16,6 +16,7 @@ export async function main(argv: string[], env: Record<string, string | undefine
         public: { type: "string" },
         source: { type: "string" },
         data: { type: "string" },
+        "allow-empty-source": { type: "boolean" },
       },
     });
   } catch (error) {
@@ -45,6 +46,7 @@ export async function main(argv: string[], env: Record<string, string | undefine
       publicDir: resolve(values.public ?? "public"),
       source: sourceUrl ? { url: sourceUrl.replace(/\/$/, ""), token: env.BUILD_TOKEN! } : undefined,
       data: values.data,
+      allowEmptySource: values["allow-empty-source"],
       packageDir,
     });
     for (const warning of report.warnings) console.warn(`warning: ${warning}`);
