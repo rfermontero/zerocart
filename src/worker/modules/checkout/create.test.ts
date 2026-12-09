@@ -234,7 +234,7 @@ describe("order events", () => {
     const queue = { sendBatch: vi.fn(async () => ({ metadata: [] })) };
     const pending: Promise<unknown>[] = [];
     const tracking = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
-    const res = await call("/api/checkout", json("POST", order()), { ...insecureEnv, ACTIONS: queue } as typeof env, tracking);
+    const res = await call("/api/checkout", json("POST", order()), { ...insecureEnv, ACTIONS: queue } as unknown as typeof env, tracking as unknown as ExecutionContext);
     expect(res.status).toBe(201);
     await Promise.all(pending);
     const run = await env.DB.prepare(
