@@ -102,7 +102,6 @@ function customValues(custom: Record<string, unknown>, fields: Field[], images: 
 const fill = (route: string, slug: string) => route.replace(":slug", encodeURIComponent(slug));
 const extOf = (mime: string) => mime.split("/")[1].split("+")[0].replace("jpeg", "jpg");
 
-
 export function prepare(exp: ExportData, schema: ThemeSchema, warnings: string[] = []): Site {
   const setting = <T>(key: string, fallback: T): T => (exp.settings[key] ?? fallback) as T;
   const routes = { ...DEFAULT_ROUTES };
