@@ -119,3 +119,14 @@ describe("GET /api/catalog/components", () => {
     expect(list).toEqual([{ variant_id: tee.variantId, name: "tee", options: {}, stock: 5 }]);
   });
 });
+
+describe("nested bundles", () => {
+  it("refuses to turn a product into a bundle while one of its variants is a component", async () => {
+    const tee = await component("tee");
+    const mug = await component("mug");
+    await call("POST", "/products", bundle(tee.variantId));
+    const res = await call("PUT", `/products/${tee.id}`, bundle(mug.variantId, { slug: "tee", name: "tee" }));
+    expect(res.status).toBe(422);
+    expect(await json(res)).toEqual({ error: "a product used as a component cannot become a bundle" });
+  });
+});

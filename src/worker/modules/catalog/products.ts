@@ -105,6 +105,9 @@ export async function saveProduct(db: D1Database, id: number | null, p: ProductI
       .first<{ n: number }>();
     if (row?.n !== ids.length) fail("components must be variants of simple products");
   }
+  if (p.kind === "bundle" && id !== null && (await db.prepare("SELECT 1 FROM bundle_items bi JOIN variants v ON v.id = bi.component_variant_id WHERE v.product_id = ?").bind(id).first())) {
+    fail("a product used as a component cannot become a bundle");
+  }
 
   const keptIds = p.variants.flatMap((v) => (v.id !== undefined && id !== null ? [v.id] : []));
   if (id !== null && keptIds.length) {
