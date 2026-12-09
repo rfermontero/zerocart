@@ -9,6 +9,7 @@ type Stripe = {
   collect_phone: boolean;
   allow_promotion_codes: boolean;
   statement_descriptor: string | null;
+  age_consent_text: string | null;
   secret_key: string | null;
 };
 
@@ -24,19 +25,14 @@ export default function StripeSettings() {
   if (!s) return null;
   const patch = (change: Partial<Stripe>) => setS({ ...s, ...change });
 
-  // The server's message (e.g. Stripe rejecting the key) is shown; api() would only report the status.
-  const save = async () => {
-    const res = await fetch("/api/payments/stripe", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...s, secret_key: key || undefined }),
-    });
-    const data = await res.json();
-    if (!res.ok) return setMessage(data.error);
-    setS(data);
-    setKey("");
-    setMessage(t("payments.saved"));
-  };
+  const save = () =>
+    api<Stripe>("/api/payments/stripe", { method: "PUT", body: JSON.stringify({ ...s, secret_key: key || undefined }) })
+      .then((data) => {
+        setS(data);
+        setKey("");
+        setMessage(t("payments.saved"));
+      })
+      .catch((e) => setMessage(String(e)));
 
   const test = () =>
     api<{ ok: boolean; error?: string }>("/api/payments/stripe/test", { method: "POST" })
@@ -71,6 +67,14 @@ export default function StripeSettings() {
             {t("payments.stripe.descriptor")}{" "}
             <input maxLength={22} value={s.statement_descriptor ?? ""} onInput={(e) => patch({ statement_descriptor: (e.target as HTMLInputElement).value || null })} />
           </label>
+        </p>
+        <p>
+          <label>
+            {t("payments.stripe.ageText")}{" "}
+            <input maxLength={300} value={s.age_consent_text ?? ""} onInput={(e) => patch({ age_consent_text: (e.target as HTMLInputElement).value || null })} />
+          </label>
+          <br />
+          <small>{t("payments.stripe.termsHint")}</small>
         </p>
       </fieldset>
       <p>

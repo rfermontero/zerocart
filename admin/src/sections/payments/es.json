@@ -31,5 +31,7 @@
   "payments.stripe.save": "Guardar Stripe",
   "payments.stripe.test": "Probar conexión",
   "payments.stripe.connected": "Conexión correcta.",
-  "payments.stripe.failed": "Error de conexión"
+  "payments.stripe.failed": "Error de conexión",
+  "payments.stripe.ageText": "Texto de consentimiento de edad ({min_age} se sustituye; vacío usa el texto por defecto en español)",
+  "payments.stripe.termsHint": "El Dashboard de Stripe necesita la URL de tus condiciones de venta (Ajustes → Datos públicos) para mostrar la casilla de edad."
 }

@@ -31,5 +31,7 @@
   "payments.stripe.save": "Save Stripe",
   "payments.stripe.test": "Test connection",
   "payments.stripe.connected": "Connection OK.",
-  "payments.stripe.failed": "Connection failed"
+  "payments.stripe.failed": "Connection failed",
+  "payments.stripe.ageText": "Age consent text ({min_age} is replaced; empty uses the Spanish default)",
+  "payments.stripe.termsHint": "Stripe needs your terms of sale URL in its Dashboard (Settings → Public details) for the age checkbox to appear."
 }
