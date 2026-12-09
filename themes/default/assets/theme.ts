@@ -12,7 +12,7 @@ interface ZcApi {
 const zc = (window as unknown as { zc: ZcApi }).zc;
 const catalog = new Map<number, Entry>();
 for (const entry of JSON.parse(document.getElementById("zc-catalog")?.textContent ?? "[]") as Entry[]) catalog.set(entry.id, entry);
-const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: document.documentElement.dataset.currency || "EUR" });
+const money = new Intl.NumberFormat(document.documentElement.lang || "en", { style: "currency", currency: document.documentElement.dataset.currency || "EUR" });
 const eur = (cents: number) => money.format(cents / 100);
 const optionsLabel = (entry: Entry) => Object.values(entry.options).join(" / ");
 
@@ -122,6 +122,8 @@ function initCheckout(form: HTMLFormElement) {
   function renderAge() {
     const minAges = zc.cart.items.map((line) => catalog.get(line.variantId)?.minAge).filter((age): age is number => age != null);
     ageBox.hidden = minAges.length === 0;
+    // A hidden box must not send age_confirmed, or the server accepts a confirmation nobody gave.
+    if (ageBox.hidden) (ageBox.querySelector("input") as HTMLInputElement).checked = false;
     ageBox.querySelector("[data-zc-age-text]")!.textContent = `I confirm I am ${Math.max(0, ...minAges)} or older`;
   }
 

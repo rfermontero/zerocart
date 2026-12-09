@@ -43,6 +43,13 @@ describe("default theme", () => {
     expect(await readFile(join(out, "404.html"), "utf8")).toContain("Page not found");
   });
 
+  it("sets the document language from the theme's lang setting, default en", async () => {
+    await build();
+    expect(await html("")).toContain('<html lang="en"');
+    await build((exp) => (exp.settings["theme.settings"] = { lang: "es" }));
+    expect(await html("")).toContain('<html lang="es"');
+  });
+
   it("gives every page a CSP meta tag and no inline event handlers", async () => {
     await build();
     for (const path of ["", "products", "products/camiseta-azul", "cart", "checkout", "checkout/success"]) {
