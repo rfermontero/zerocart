@@ -6,7 +6,9 @@ import { stripeRequest } from "./stripe";
 import type { StripeSettings } from "./stripe-settings";
 
 export const STRIPE_METHOD: ManualMethod = { id: "stripe", name: "Card", instructions_md: "", surcharge_cents: 0, enabled: true };
-export const STRIPE_EXPIRY_MS = 30 * 60e3;
+// The order outlives its Checkout Session by 5 minutes, so the expired webhook cancels it, not the cron.
+export const STRIPE_SESSION_MS = 31 * 60e3; // Stripe rejects sessions expiring in under 30 min by the time it receives them
+export const STRIPE_EXPIRY_MS = STRIPE_SESSION_MS + 5 * 60e3;
 
 export type StripeLine = { name: string; options: string; unit: number; qty: number; minAge: number | null };
 
@@ -58,7 +60,6 @@ export async function createStripeSession(
     payment_intent_data: p.stripe.statement_descriptor ? { statement_descriptor: p.stripe.statement_descriptor } : undefined,
     success_url: `${p.origin}/checkout/success?order=${p.token}`,
     cancel_url: `${p.origin}/checkout/cancel`,
-    // Stripe rejects sessions expiring in under 30 minutes by the time it receives them, so this is 31 minutes.
-    expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+    expires_at: Math.floor((Date.now() + STRIPE_SESSION_MS) / 1000),
   }, `checkout-${p.orderId}`);
 }

@@ -55,8 +55,9 @@ describe("POST /api/checkout with Stripe", () => {
 
     const o = await row<Record<string, unknown>>("SELECT * FROM orders");
     expect(o).toMatchObject({ status: "pending", payment_method: "stripe", stock_reserved: 1, stripe_session_id: "cs_test_1", total_cents: 2490 });
-    expect(o!.expires_at).toBeGreaterThan(Date.now() + 29 * 60e3);
-    expect(o!.expires_at).toBeLessThan(Date.now() + 31 * 60e3);
+    // The order outlives its Checkout Session by 5 minutes, so the expired webhook cancels it before the cron does.
+    const sessionExpires = Number(/expires_at=(\d+)/.exec(sessionBody())![1]);
+    expect(Math.abs((o!.expires_at as number) - (sessionExpires * 1000 + 5 * 60e3))).toBeLessThan(5000);
     expect(await stock(1)).toBe(3);
   });
 
