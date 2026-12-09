@@ -15,4 +15,6 @@ npm test
 npm run build:admin
 ```
 
-Migrations are applied locally with `npx wrangler d1 migrations apply DB --local`. `npm run deploy` applies them to the remote database and deploys the Worker.
+Migrations are applied locally with `npx wrangler d1 migrations apply DB --local`. `npm run deploy` deploys the Worker and then applies migrations to the remote database.
+
+`ADMIN_EMAILS` seeds the admins table on first login (implemented in M2): only those emails can sign in to the admin.

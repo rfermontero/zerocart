@@ -13,7 +13,7 @@
     "build:admin": "node scripts/build-admin.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p admin/tsconfig.json",
     "test": "vitest run",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote"
   },
   "cloudflare": {
     "bindings": {
@@ -27,7 +27,31 @@
         "description": "OAuth client secret for admin sign-in (same Google OAuth client as above)."
       },
       "ADMIN_EMAILS": {
-        "description": "Comma-separated emails allowed to sign in to the admin, e.g. you@example.com."
+        "description": "Comma-separated emails allowed to sign in to the admin. They are added to the admins table on first login."
+      },
+      "APPLE_CLIENT_ID": {
+        "description": "Optional. Sign in with Apple Services ID."
+      },
+      "APPLE_TEAM_ID": {
+        "description": "Optional. Apple Developer team ID."
+      },
+      "APPLE_KEY_ID": {
+        "description": "Optional. Apple sign-in key ID."
+      },
+      "APPLE_PRIVATE_KEY": {
+        "description": "Optional. Apple sign-in private key (.p8 contents)."
+      },
+      "TURNSTILE_SITE_KEY": {
+        "description": "Optional. Cloudflare Turnstile site key for the storefront checkout form."
+      },
+      "TURNSTILE_SECRET": {
+        "description": "Optional. Cloudflare Turnstile secret key."
+      },
+      "RESEND_API_KEY": {
+        "description": "Optional. Resend API key for customer emails."
+      },
+      "DEPLOY_HOOK_URL": {
+        "description": "Optional. Workers Builds deploy hook URL used by Publish."
       }
     }
   },
