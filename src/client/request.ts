@@ -26,3 +26,16 @@ export function checkoutBody(entries: [string, string][], items: Line[]): Record
   }
   return body;
 }
+
+// Only a Stripe-hosted URL is followed; anything else the server returns is ignored.
+export function stripeRedirect(data: unknown): string | null {
+  const url = (data as { redirect_url?: unknown } | null)?.redirect_url;
+  if (typeof url !== "string") return null;
+  try {
+    return new URL(url).origin === "https://checkout.stripe.com" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+export const isOrderSuccess = (pathname: string, search: string) => pathname === "/checkout/success" && new URLSearchParams(search).has("order");
