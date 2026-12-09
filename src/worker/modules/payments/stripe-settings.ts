@@ -1,6 +1,6 @@
 import type { Env } from "../../env";
 import { decryptSecret, encryptSecret } from "../../lib/secrets";
-import { getSetting, setSetting } from "../../lib/settings";
+import { getSetting } from "../../lib/settings";
 import { array, bool, fail, text } from "../checkout/validate";
 import { stripeRequest } from "./stripe";
 
@@ -72,27 +72,32 @@ export function parseStripeInput(input: unknown) {
   };
 }
 
-// The webhook secret is returned only at creation, so it is stored encrypted at once.
+// The webhook secret is returned only at creation, so it is stored encrypted at once. The new settings and
+// secret are written in one batch; the old endpoint is deleted last, so a failure earlier keeps the old one working.
 export async function saveStripe(env: Env, input: ReturnType<typeof parseStripeInput>, webhookUrl: string): Promise<StripeSettings> {
   const current = await loadStripe(env.DB);
   if (input.mode !== current.mode && !input.secret_key && current.secret_key) fail("secret_key is required when switching mode");
   if (input.enabled && !input.secret_key && !current.secret_key) fail("save a secret key before enabling Stripe");
   const { secret_key: key, ...fields } = input;
   let next: StripeSettings = { ...current, ...fields };
+  const writes = [];
   if (key) {
     const endpoint = await stripeRequest<{ id: string; secret: string }>(key, "POST", "/webhook_endpoints", {
       url: webhookUrl,
       enabled_events: WEBHOOK_EVENTS,
     });
-    if (current.secret_key && current.webhook_endpoint_id) {
-      const old = await decryptSecret(env, current.secret_key);
-      await stripeRequest(old, "DELETE", `/webhook_endpoints/${current.webhook_endpoint_id}`).catch(() => {}); // old key may be revoked already
-    }
-    await setSetting(env.DB, "payments.stripe.webhook_secret", await encryptSecret(env, endpoint.secret));
     next = { ...next, secret_key: await encryptSecret(env, key), secret_key_hint: maskKey(key), webhook_endpoint_id: endpoint.id };
+    writes.push(upsert(env.DB, "payments.stripe.webhook_secret", await encryptSecret(env, endpoint.secret)));
   }
-  await setSetting(env.DB, "payments.stripe", next);
+  await env.DB.batch([upsert(env.DB, "payments.stripe", next), ...writes]);
+  if (key && current.secret_key && current.webhook_endpoint_id) {
+    const old = await decryptSecret(env, current.secret_key);
+    await stripeRequest(old, "DELETE", `/webhook_endpoints/${current.webhook_endpoint_id}`).catch(() => {}); // old key may be revoked already
+  }
   return next;
 }
+
+const upsert = (db: D1Database, key: string, value: unknown) =>
+  db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(key, JSON.stringify(value));
 
 export const maskKey = (key: string) => key.replace(/^((?:sk|rk)_(?:test|live)_)[\s\S]*(.{4})$/, "$1…$2");
