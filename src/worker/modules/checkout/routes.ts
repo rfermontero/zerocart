@@ -198,7 +198,7 @@ checkout.post("/", async (c) => {
 
   const orderId = batch[0].meta.last_row_id;
   const number = (batch.at(-1)!.results[0] as { number: string }).number;
-  await emitOrderEvent(c.env, c.executionCtx, "order.awaiting_payment", orderId);
+  c.executionCtx.waitUntil(emitOrderEvent(c.env, c.executionCtx, "order.awaiting_payment", orderId).catch(() => {}));
   return c.json(
     {
       number,

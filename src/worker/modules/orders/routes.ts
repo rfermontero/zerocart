@@ -53,7 +53,7 @@ orders.get("/:id", async (c) => {
 
 async function applied(c: Context<AppEnv>, id: number, changes: number, event: OrderEvent) {
   if (changes === 0) return rejected(c, id);
-  await emitOrderEvent(c.env, c.executionCtx, event, id);
+  c.executionCtx.waitUntil(emitOrderEvent(c.env, c.executionCtx, event, id).catch(() => {}));
   return c.json({ ok: true, id });
 }
 
