@@ -1,3 +1,19 @@
 {
-  "theme.placeholder": "Coming soon."
+  "theme.title": "Theme",
+  "theme.publish": "Publish",
+  "theme.publish_hint": "Rebuilds the storefront with the current catalog and theme settings.",
+  "theme.not_configured": "Publishing needs DEPLOY_HOOK_URL to be set.",
+  "theme.last_publish": "Last publish:",
+  "theme.never": "Never published.",
+  "theme.published": "Publish requested. The storefront updates in a few minutes.",
+  "theme.settings": "Settings",
+  "theme.home": "Home sections",
+  "theme.add_section": "Add section",
+  "theme.up": "Up",
+  "theme.down": "Down",
+  "theme.remove": "Remove",
+  "theme.save": "Save",
+  "theme.saved": "Saved.",
+  "theme.no_schema": "The theme has not been built yet. Run zerocart build to send its settings here.",
+  "theme.error": "Something went wrong. Try again."
 }

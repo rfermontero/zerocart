@@ -1,3 +1,19 @@
 {
-  "theme.placeholder": "Próximamente."
+  "theme.title": "Tema",
+  "theme.publish": "Publicar",
+  "theme.publish_hint": "Reconstruye la tienda con el catálogo y la configuración del tema actuales.",
+  "theme.not_configured": "Publicar necesita DEPLOY_HOOK_URL configurada.",
+  "theme.last_publish": "Última publicación:",
+  "theme.never": "Nunca publicado.",
+  "theme.published": "Publicación solicitada. La tienda se actualiza en unos minutos.",
+  "theme.settings": "Ajustes",
+  "theme.home": "Secciones de inicio",
+  "theme.add_section": "Añadir sección",
+  "theme.up": "Subir",
+  "theme.down": "Bajar",
+  "theme.remove": "Quitar",
+  "theme.save": "Guardar",
+  "theme.saved": "Guardado.",
+  "theme.no_schema": "El tema aún no se ha construido. Ejecuta zerocart build para enviar sus ajustes aquí.",
+  "theme.error": "Algo ha fallado. Inténtalo de nuevo."
 }
