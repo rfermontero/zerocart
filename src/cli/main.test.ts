@@ -40,6 +40,13 @@ describe("zerocart new-theme", () => {
     expect(await readdir(dir)).toEqual(["keep.txt"]);
   });
 
+  it("refuses a file path with a clean error and leaves the file alone", async () => {
+    const file = join(dir, "theme.txt");
+    await writeFile(file, "mine");
+    expect(await main(["new-theme", file], {}, root)).toBe(1);
+    expect(await readFile(file, "utf8")).toBe("mine");
+  });
+
   it("needs a folder", async () => {
     expect(await main(["new-theme"], {}, root)).toBe(1);
   });

@@ -32,6 +32,11 @@ describe("examples/store", () => {
     expect(pkg.scripts.build).not.toContain("--allow-empty-source");
   });
 
+  it("ignores local secrets, build output, local state and dependencies", () => {
+    const ignored = readFileSync(join(store, ".gitignore"), "utf8").split("\n").map((line) => line.trim());
+    for (const entry of [".dev.vars", "dist/", ".wrangler/", "node_modules/"]) expect(ignored).toContain(entry);
+  });
+
   it("lists every secret the Worker reads in .dev.vars.example", () => {
     const vars = readFileSync(join(store, ".dev.vars.example"), "utf8");
     for (const key of ["ZC_SECRET_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ADMIN_EMAILS", "BUILD_TOKEN"]) {

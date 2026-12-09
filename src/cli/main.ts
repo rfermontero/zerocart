@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { cp, readdir } from "node:fs/promises";
+import { cp, readdir, stat } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildSite } from "../build/site";
@@ -80,9 +80,15 @@ async function newTheme(target: string, packageDir: string | undefined): Promise
     return 1;
   }
   const dest = resolve(target);
-  if (existsSync(dest) && (await readdir(dest)).length > 0) {
-    console.error(`error: ${target} is not empty; choose another folder`);
-    return 1;
+  if (existsSync(dest)) {
+    if (!(await stat(dest)).isDirectory()) {
+      console.error(`error: ${target} is a file; choose a folder`);
+      return 1;
+    }
+    if ((await readdir(dest)).length > 0) {
+      console.error(`error: ${target} is not empty; choose another folder`);
+      return 1;
+    }
   }
   await cp(join(packageDir, "themes", "default"), dest, { recursive: true });
   console.log(`created ${target} from the default theme: run zerocart dev --theme ${target}`);
