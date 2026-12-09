@@ -15,7 +15,7 @@ const valid = {
 
 // Fake Stripe: records every request made to api.stripe.com.
 let calls: { url: URL; init: RequestInit }[] = [];
-let reply: (url: URL, init: RequestInit) => Response;
+let reply: (url: URL, init: RequestInit) => Response | Promise<Response>;
 const defaultReply = (url: URL, init: RequestInit) => {
   if (init.method === "DELETE") return Response.json({ deleted: true });
   if (url.pathname === "/v1/balance") return Response.json({ livemode: false });
@@ -126,6 +126,20 @@ describe("PUT /api/payments/stripe", () => {
     expect(new Headers(deletion.init.headers).get("authorization")).toBe("Bearer sk_test_abcdefghijklmnop4f2a");
     expect(webhookCalls().map((c) => c.init.method)).toEqual(["POST"]);
     expect((await stored())!.webhook_endpoint_id).toBe("we_new");
+    expect(await getSetting(env.DB, "payments.stripe.webhook_secret", null)).toMatch(/^v1:/);
+  });
+
+  it("deletes the old endpoint only after the new configuration is saved", async () => {
+    const cookie = await adminCookie();
+    reply = () => Response.json({ id: "we_old", secret: "whsec_old" });
+    await put(valid, cookie);
+    const seen: (string | undefined)[] = [];
+    reply = async (url, init) => {
+      if (init.method === "DELETE") seen.push((await stored())!.webhook_endpoint_id as string);
+      return defaultReply(url, init);
+    };
+    await put({ ...valid, secret_key: "sk_test_newnewnewnewnew1234" }, cookie);
+    expect(seen).toEqual(["we_new"]);
     expect(await getSetting(env.DB, "payments.stripe.webhook_secret", null)).toMatch(/^v1:/);
   });
 
