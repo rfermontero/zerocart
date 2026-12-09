@@ -7,11 +7,11 @@ import { clearSessionCookie, createSession, destroySession, setSessionCookie, SE
 import { authorizeUrl, b64uDecode, b64uEncode, exchangeCode, pkceChallenge, randomToken, verifyIdToken } from "./google";
 
 const OIDC_COOKIE = "__Host-zc_oidc";
-const OIDC_TTL_SECONDS = 600;
+const OIDC_TTL_MS = 10 * 60 * 1000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-type OidcState = { state: string; nonce: string; verifier: string };
+type OidcState = { state: string; nonce: string; verifier: string; iat: number };
 
 async function sealState(env: Env, value: OidcState): Promise<string> {
   const body = b64uEncode(encoder.encode(JSON.stringify(value)));
@@ -48,12 +48,12 @@ app.get("/login/google", async (c) => {
   const state = randomToken();
   const nonce = randomToken();
   const verifier = randomToken();
-  setCookie(c, OIDC_COOKIE, await sealState(c.env, { state, nonce, verifier }), {
+  setCookie(c, OIDC_COOKIE, await sealState(c.env, { state, nonce, verifier, iat: Date.now() }), {
     httpOnly: true,
     secure: true,
     sameSite: "Lax",
     path: "/",
-    maxAge: OIDC_TTL_SECONDS,
+    maxAge: OIDC_TTL_MS / 1000,
   });
   const redirectUri = `${new URL(c.req.url).origin}/api/auth/callback/google`;
   return c.redirect(authorizeUrl(c.env, { redirectUri, state, nonce, challenge: await pkceChallenge(verifier) }));
@@ -64,7 +64,8 @@ app.get("/callback/google", async (c) => {
   deleteCookie(c, OIDC_COOKIE, { path: "/", secure: true });
   const oidc = sealed ? await openState(c.env, sealed) : null;
   const { code, state, error } = c.req.query();
-  if (!oidc || error || !code || state !== oidc.state) return c.redirect("/admin/?error=sign_in_failed");
+  const fresh = oidc !== null && Date.now() - oidc.iat <= OIDC_TTL_MS;
+  if (!oidc || !fresh || error || !code || state !== oidc.state) return c.redirect("/admin/?error=sign_in_failed");
 
   let email: string;
   try {

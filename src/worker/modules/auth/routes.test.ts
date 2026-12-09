@@ -1,5 +1,5 @@
 import { env, SELF } from "cloudflare:test";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession } from "../../lib/session";
 
 const ORIGIN = "https://example.com";
@@ -354,5 +354,29 @@ describe("admins API", () => {
       api(`/api/auth/admins/${encodeURIComponent(owner)}`, { method: "DELETE", cookie: otherCookie }),
     ]);
     expect((await adminRows()).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("OIDC state lifetime", () => {
+  beforeEach(async () => {
+    await env.DB.prepare("INSERT INTO admins (email, created_at) VALUES (?, ?)").bind(owner, Date.now()).run();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("rejects a state older than 10 minutes even if the cookie is still sent", async () => {
+    const login = await startLogin();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000 + 1000);
+    const { res } = await callback(login);
+    expect(res.headers.get("location")).toBe("/admin/?error=sign_in_failed");
+    expect(sessionCookie(res)).toBeUndefined();
+  });
+
+  it("accepts a state younger than 10 minutes", async () => {
+    const login = await startLogin();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 9 * 60 * 1000);
+    const { res } = await callback(login);
+    expect(res.headers.get("location")).toBe("/admin/");
   });
 });
