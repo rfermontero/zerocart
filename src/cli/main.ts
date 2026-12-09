@@ -4,7 +4,7 @@ import { buildSite } from "../build/site";
 
 const USAGE = "usage: zerocart build [--theme <dir>] [--out <dir>] [--public <dir>] (--source <url> | --data <file>)";
 
-export async function main(argv: string[], env: Record<string, string | undefined>): Promise<number> {
+export async function main(argv: string[], env: Record<string, string | undefined>, packageDir?: string): Promise<number> {
   let parsed;
   try {
     parsed = parseArgs({
@@ -45,6 +45,7 @@ export async function main(argv: string[], env: Record<string, string | undefine
       publicDir: resolve(values.public ?? "public"),
       source: sourceUrl ? { url: sourceUrl.replace(/\/$/, ""), token: env.BUILD_TOKEN! } : undefined,
       data: values.data,
+      packageDir,
     });
     for (const warning of report.warnings) console.warn(`warning: ${warning}`);
     console.log(`built ${report.pages} pages, ${report.assets} assets, ${report.media} media files`);

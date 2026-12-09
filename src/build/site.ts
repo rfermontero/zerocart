@@ -20,6 +20,8 @@ export interface BuildOptions {
   source?: Source;
   // Offline export file; images are read from an images/ folder next to it.
   data?: string;
+  // The zerocart package (store repos): its prebuilt admin, _zc and admin headers are copied in.
+  packageDir?: string;
 }
 
 export interface BuildReport {
@@ -103,6 +105,22 @@ async function request(source: Source, path: string, init: RequestInit = {}): Pr
   return res;
 }
 
+// Returns the package's own _headers rules (the admin ones).
+async function copyPackage(packageDir: string, outDir: string, publicDir: string): Promise<string> {
+  const site = join(packageDir, "dist", "site");
+  if (!existsSync(join(site, "admin", "index.html"))) {
+    throw new Error(`the zerocart admin is not built (${join(site, "admin")} is missing): run npm run build:admin in the zerocart package`);
+  }
+  // Inside the zerocart repo the package and the output can be the same folder.
+  if (resolve(site) !== resolve(outDir)) {
+    await cp(join(site, "admin"), join(outDir, "admin"), { recursive: true });
+    if (existsSync(join(site, "_zc"))) await cp(join(site, "_zc"), join(outDir, "_zc"), { recursive: true });
+  }
+  const headers = join(packageDir, "public", "_headers");
+  if (resolve(join(packageDir, "public")) === resolve(publicDir) || !existsSync(headers)) return "";
+  return readFile(headers, "utf8");
+}
+
 async function prepareOut(outDir: string, protectedDirs: string[]): Promise<void> {
   const out = resolve(outDir);
   if (out === parse(out).root || out === homedir() || [process.cwd(), ...protectedDirs].some((d) => d === out || d.startsWith(out + sep))) {
@@ -144,6 +162,7 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   const publicHeaders = existsSync(join(publicDir, "_headers")) ? await readFile(join(publicDir, "_headers"), "utf8") : "";
   if (existsSync(publicDir)) await cp(publicDir, outDir, { recursive: true, filter: (src) => src !== join(publicDir, "_headers") });
 
+  const packageHeaders = opts.packageDir ? await copyPackage(opts.packageDir, outDir, publicDir) : "";
   const assets = await buildAssets(opts.themeDir, outDir);
   // Verify a batch before writing any of it, so a failure leaves no writes in flight.
   for (let i = 0; i < site.media.length; i += 8) {
@@ -217,7 +236,9 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   ];
   await writeFile(
     join(outDir, "_headers"),
-    [publicHeaders.trimEnd(), global.join("\n"), `/assets/*\n${immutable}`, `/media/*\n${immutable}`].filter(Boolean).join("\n\n") + "\n",
+    [packageHeaders.trimEnd(), publicHeaders.trimEnd(), global.join("\n"), `/assets/*\n${immutable}`, `/media/*\n${immutable}`]
+      .filter(Boolean)
+      .join("\n\n") + "\n",
   );
 
   return { pages: seen.size, assets: assets.size, media: site.media.length, warnings };
