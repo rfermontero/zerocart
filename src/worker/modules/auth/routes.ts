@@ -117,7 +117,6 @@ app.post("/admins", requireAdmin, async (c) => {
 app.delete("/admins/:email", requireAdmin, async (c) => {
   const email = normalizeEmail(c.req.param("email"));
   if (email === c.var.admin.email) return c.json({ error: "cannot_remove_self" }, 409);
-  // The count check is in the same statement so two admins removing each other cannot empty the list.
   const res = await c.env.DB.prepare("DELETE FROM admins WHERE email = ? AND (SELECT COUNT(*) FROM admins) > 1").bind(email).run();
   if (res.meta.changes) return c.json({ ok: true });
   const exists = await c.env.DB.prepare("SELECT 1 FROM admins WHERE email = ?").bind(email).first();

@@ -166,6 +166,10 @@ describe("GET /api/auth/callback/google", () => {
     ["a token issued in the future", { iat: now() + 3600 }],
     ["an unknown issuer", { iss: "https://evil.example" }],
     ["an unverified email", { email_verified: false }],
+    ["a missing exp", { exp: undefined }],
+    ["a non-numeric exp", { exp: "soon" }],
+    ["a missing iat", { iat: undefined }],
+    ["a non-numeric iat", { iat: "now" }],
     ["a missing email", { email: undefined }],
   ])("rejects an id_token with %s", async (_name, claims) => {
     const login = await startLogin();
@@ -190,6 +194,13 @@ describe("GET /api/auth/callback/google", () => {
     });
     expect(res.headers.get("location")).toBe("/admin/?error=sign_in_failed");
     expect(sessionCookie(res)).toBeUndefined();
+  });
+
+  it("calls Google with a timeout signal", async () => {
+    const login = await startLogin();
+    const { spy } = await callback(login);
+    expect(spy.mock.calls.length).toBeGreaterThan(0);
+    expect(spy.mock.calls.every(([, init]) => init?.signal instanceof AbortSignal)).toBe(true);
   });
 
   it("signs in when Google returns the email in another case", async () => {

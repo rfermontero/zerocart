@@ -5,6 +5,7 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 const ISSUERS = ["accounts.google.com", "https://accounts.google.com"];
 const SKEW_SECONDS = 60;
+const FETCH_TIMEOUT_MS = 5000;
 const encoder = new TextEncoder();
 
 type Jwk = JsonWebKey & { kid?: string };
@@ -40,6 +41,7 @@ export function authorizeUrl(env: Env, p: { redirectUri: string; state: string; 
 export async function exchangeCode(env: Env, p: { code: string; verifier: string; redirectUri: string }): Promise<string> {
   const res = await fetch(TOKEN_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: env.GOOGLE_CLIENT_ID,
@@ -57,7 +59,7 @@ export async function exchangeCode(env: Env, p: { code: string; verifier: string
 async function googleKeys(fresh: boolean): Promise<Jwk[]> {
   const cached = fresh ? null : await caches.default.match(JWKS_URL);
   if (cached) return ((await cached.json()) as { keys: Jwk[] }).keys;
-  const res = await fetch(JWKS_URL);
+  const res = await fetch(JWKS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`jwks failed: ${res.status}`);
   const body = await res.text();
   const maxAge = /max-age=(\d+)/.exec(res.headers.get("cache-control") ?? "")?.[1] ?? "3600";
@@ -65,7 +67,6 @@ async function googleKeys(fresh: boolean): Promise<Jwk[]> {
   return (JSON.parse(body) as { keys: Jwk[] }).keys;
 }
 
-// Returns the verified, lowercased email. Throws on any failed check.
 export async function verifyIdToken(env: Env, idToken: string, nonce: string): Promise<string> {
   const [header, payload, signature] = idToken.split(".");
   if (!header || !payload || !signature) throw new Error("malformed id_token");
@@ -86,8 +87,8 @@ export async function verifyIdToken(env: Env, idToken: string, nonce: string): P
   const now = Math.floor(Date.now() / 1000);
   if (!ISSUERS.includes(claims.iss as string)) throw new Error("bad iss");
   if (claims.aud !== env.GOOGLE_CLIENT_ID) throw new Error("bad aud");
-  if ((claims.exp as number) < now - SKEW_SECONDS) throw new Error("expired id_token");
-  if ((claims.iat as number) > now + SKEW_SECONDS) throw new Error("iat in the future");
+  if (typeof claims.exp !== "number" || claims.exp < now - SKEW_SECONDS) throw new Error("expired id_token");
+  if (typeof claims.iat !== "number" || claims.iat > now + SKEW_SECONDS) throw new Error("bad iat");
   if (claims.nonce !== nonce) throw new Error("bad nonce");
   if (claims.email_verified !== true || typeof claims.email !== "string") throw new Error("email not verified");
   return claims.email.trim().toLowerCase();
