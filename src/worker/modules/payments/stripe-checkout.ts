@@ -5,6 +5,8 @@ import type { ManualMethod } from "./manual";
 import { stripeRequest } from "./stripe";
 import type { StripeSettings } from "./stripe-settings";
 
+export const DEFAULT_AGE_CONSENT = "Declaro ser mayor de {min_age} años y acepto las condiciones de venta.";
+
 export const STRIPE_METHOD: ManualMethod = { id: "stripe", name: "Card", instructions_md: "", surcharge_cents: 0, enabled: true };
 // The order outlives its Checkout Session by 5 minutes, so the expired webhook cancels it, not the cron.
 export const STRIPE_SESSION_MS = 31 * 60e3; // Stripe rejects sessions expiring in under 30 min by the time it receives them
@@ -56,7 +58,7 @@ export async function createStripeSession(
     phone_number_collection: { enabled: p.stripe.collect_phone },
     allow_promotion_codes: p.stripe.allow_promotion_codes,
     consent_collection: consent ? { terms_of_service: "required" } : undefined,
-    custom_text: consent ? { terms_of_service_acceptance: { message: `I am over ${minAge} and accept the terms of sale.` } } : undefined,
+    custom_text: consent ? { terms_of_service_acceptance: { message: (p.stripe.age_consent_text ?? DEFAULT_AGE_CONSENT).replaceAll("{min_age}", String(minAge)) } } : undefined,
     payment_intent_data: p.stripe.statement_descriptor ? { statement_descriptor: p.stripe.statement_descriptor } : undefined,
     success_url: `${p.origin}/checkout/success?order=${p.token}`,
     cancel_url: `${p.origin}/checkout/cancel`,

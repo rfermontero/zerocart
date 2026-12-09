@@ -14,6 +14,7 @@ export type StripeSettings = {
   collect_phone: boolean;
   allow_promotion_codes: boolean;
   statement_descriptor: string | null;
+  age_consent_text?: string | null; // {min_age} is replaced; the Spanish default applies when unset
   secret_key?: string; // encrypted, v1:…
   secret_key_hint?: string; // sk_live_…4f2a, the only form the admin ever shows
   webhook_endpoint_id?: string;
@@ -39,6 +40,7 @@ export const publicView = (s: StripeSettings) => ({
   collect_phone: s.collect_phone,
   allow_promotion_codes: s.allow_promotion_codes,
   statement_descriptor: s.statement_descriptor,
+  age_consent_text: s.age_consent_text ?? null,
   secret_key: s.secret_key_hint ?? null,
 });
 
@@ -68,6 +70,7 @@ export function parseStripeInput(input: unknown) {
     collect_phone: bool(o.collect_phone, "collect_phone"),
     allow_promotion_codes: bool(o.allow_promotion_codes, "allow_promotion_codes"),
     statement_descriptor: descriptor,
+    age_consent_text: o.age_consent_text == null || o.age_consent_text === "" ? null : text(o.age_consent_text, 1, 300, "age_consent_text"),
     secret_key: secretKey,
   };
 }

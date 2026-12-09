@@ -63,6 +63,7 @@ describe("GET /api/payments/stripe", () => {
       collect_phone: false,
       allow_promotion_codes: false,
       statement_descriptor: null,
+      age_consent_text: null,
       secret_key: null,
     });
   });
@@ -81,6 +82,7 @@ describe("PUT /api/payments/stripe", () => {
       collect_phone: true,
       allow_promotion_codes: false,
       statement_descriptor: "ZEROCART",
+      age_consent_text: null,
       secret_key: "sk_test_…4f2a",
     });
     expect(JSON.stringify(body)).not.toContain("abcdefghijklmnop");
@@ -181,6 +183,7 @@ describe("PUT /api/payments/stripe", () => {
     ["a statement descriptor with forbidden characters", { statement_descriptor: "SHOP<script>" }],
     ["a statement descriptor without a letter", { statement_descriptor: "12345" }],
     ["a non-boolean enabled", { enabled: "yes" }],
+    ["an age consent text over 300 characters", { age_consent_text: "A".repeat(301) }],
   ])("rejects %s without calling Stripe", async (_, change) => {
     const res = await put({ ...valid, ...change }, await adminCookie());
     expect(res.status).toBe(400);

@@ -98,7 +98,15 @@ describe("POST /api/checkout with Stripe", () => {
     await setSetting(env.DB, "checkout.options", { expiry_days: 3, terms_page_slug: "terms" });
     await post(order({ items: [{ variantId: 3, qty: 1 }], age_confirmed: true }));
     expect(sessionBody()).toContain("consent_collection[terms_of_service]=required");
-    expect(sessionBody()).toContain("custom_text[terms_of_service_acceptance][message]=I am over 18 and accept the terms of sale.");
+    expect(sessionBody()).toContain("custom_text[terms_of_service_acceptance][message]=Declaro ser mayor de 18 años y acepto las condiciones de venta.");
+  });
+
+  it("uses the merchant's own consent text when one is set", async () => {
+    await setSetting(env.DB, "checkout.options", { expiry_days: 3, terms_page_slug: "terms" });
+    const saved = await env.DB.prepare("SELECT value FROM settings WHERE key = 'payments.stripe'").first<{ value: string }>();
+    await setSetting(env.DB, "payments.stripe", { ...JSON.parse(saved!.value), age_consent_text: "Soy mayor de {min_age} años" });
+    await post(order({ items: [{ variantId: 3, qty: 1 }], age_confirmed: true }));
+    expect(sessionBody()).toContain("custom_text[terms_of_service_acceptance][message]=Soy mayor de 18 años");
   });
 
   it("does not ask for consent without a terms page", async () => {
