@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
+import { getSetting, setSetting } from "../../lib/settings";
 import { fail, InvalidInput, isObject, oneOf, optText, slug, text } from "../catalog/validate";
+import { parseMenus } from "./menus";
 import { assertNoRedirectAt, currentRoutes, movedRedirect, parseRedirect, reservedSlugs, routeUrl } from "./urls";
 
 const PAGE_COLUMNS = "id, slug, title, body_md, template, status, seo_title, seo_description, updated_at";
@@ -83,6 +85,16 @@ pages.delete("/:id{[0-9]+}", async (c) => {
   const id = Number(c.req.param("id"));
   const result = await c.env.DB.prepare("DELETE FROM pages WHERE id = ?").bind(id).run();
   return result.meta.changes ? c.json({ id }) : c.json({ error: "not found" }, 404);
+});
+
+pages.get("/menus", async (c) => c.json({ menus: await getSetting(c.env.DB, "menus", {}) }));
+
+pages.put("/menus", async (c) => {
+  const body = await c.req.json<unknown>();
+  if (!isObject(body)) fail("body must be an object");
+  const menus = parseMenus(body.menus);
+  await setSetting(c.env.DB, "menus", menus);
+  return c.json({ menus });
 });
 
 pages.get("/redirects", async (c) => {

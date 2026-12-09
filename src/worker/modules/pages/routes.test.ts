@@ -122,3 +122,31 @@ describe("redirects", () => {
     expect((await call("POST", "/redirects", { from: "/viejo", to: "/checkout" })).status).toBe(409);
   });
 });
+
+describe("menus", () => {
+  const menus = {
+    header: [
+      { label: "Camisetas", type: "category", value: "camisetas" },
+      { label: "Web", type: "url", value: "https://otra.example/x" },
+    ],
+    footer: [{ label: "Aviso", type: "page", value: "aviso-legal" }],
+  };
+
+  it("stores and returns header and footer menus", async () => {
+    expect(await json(await call("GET", "/menus"))).toEqual({ menus: {} });
+    expect((await call("PUT", "/menus", { menus })).status).toBe(200);
+    expect(await json(await call("GET", "/menus"))).toEqual({ menus });
+  });
+
+  it.each([
+    ["an unknown type", { header: [{ label: "x", type: "email", value: "a" }] }],
+    ["a label that is empty", { header: [{ label: "", type: "page", value: "aviso" }] }],
+    ["a page value that is not a slug", { header: [{ label: "x", type: "page", value: "Aviso Legal" }] }],
+    ["a javascript URL", { header: [{ label: "x", type: "url", value: "javascript:alert(1)" }] }],
+    ["a reserved relative URL", { header: [{ label: "x", type: "url", value: "/admin" }] }],
+    ["a menu name with capitals", { Header: [] }],
+    ["more than 50 items", { header: Array.from({ length: 51 }, () => ({ label: "x", type: "page", value: "a" })) }],
+  ])("rejects %s", async (_, input) => {
+    expect((await call("PUT", "/menus", { menus: input })).status).toBe(422);
+  });
+});
