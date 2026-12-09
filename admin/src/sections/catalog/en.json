@@ -44,5 +44,11 @@
   "catalog.category.parent": "Parent",
   "catalog.category.position": "Position",
   "catalog.image.webpUnsupported": "This browser cannot encode WebP images, so the image cannot be uploaded.",
-  "catalog.image.tooBig": "The image is still over 1 MB at the lowest quality. Upload a smaller image."
+  "catalog.image.tooBig": "The image is still over 1 MB at the lowest quality. Upload a smaller image.",
+  "catalog.product.kind": "Type",
+  "catalog.kind.simple": "Simple",
+  "catalog.kind.bundle": "Bundle",
+  "catalog.components": "Components",
+  "catalog.component.add": "Add component",
+  "catalog.component.qty": "Quantity"
 }
