@@ -43,6 +43,14 @@ describe("default theme", () => {
     expect(await readFile(join(out, "404.html"), "utf8")).toContain("Page not found");
   });
 
+  it("renders a page's Markdown body as HTML", async () => {
+    await build((exp) => (exp.pages[0].body_md = "## Plazos\n\n**Envío** en 48 h"));
+    const page = await html("aviso-legal");
+    expect(page).toContain("<h2>Plazos</h2>");
+    expect(page).toContain("<strong>Envío</strong>");
+    expect(page).not.toContain("## Plazos");
+  });
+
   it("sets the document language from the theme's lang setting, default en", async () => {
     await build();
     expect(await html("")).toContain('<html lang="en"');

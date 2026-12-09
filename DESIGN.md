@@ -254,6 +254,13 @@ Order flow: `POST /api/checkout` (Turnstile-verified) re-reads prices/stock from
 inserts an `awaiting_payment` order, decrements stock at once (`stock_reserved = 1`) and returns the
 instructions; "Mark as paid" issues the invoice; expiry or cancel restores stock. **Stripe:** inserts a `pending` order, reserves stock at once (`stock_reserved = 1`, like manual) with a 30 min expiry, and creates the Checkout Session; if Stripe fails the order is cancelled and stock restored. The `checkout.session.completed` webhook (signature verified, deduplicated via `stripe_events`) moves it to `paid` and stores the final amount, promotion codes included. `checkout.session.expired` cancels it and releases stock. A payment that arrives for an order already cancelled becomes `needs_review` for a manual refund. Paid orders get the next invoice number in the same `batch()`. Refunds are full only: a partial refund made in the Stripe Dashboard is ignored, and a refund (from the admin or Stripe) never restores stock, because the goods were sold.
 
+## Redirects and URLs (M7)
+
+- A slug change of a live page, product or category writes a 301 from the old URL. Redirects that pointed at the old URL follow the move, so no chain or loop forms.
+- A URL that goes live again drops the automatic redirect there. A manual redirect at that URL refuses the move.
+- Manual redirects cannot start at a live URL or be a self-loop.
+- Changing a route pattern (`store.routes`) does **not** create 301s for existing pages, products or categories. Out of scope for v1: the admin must recreate them as manual redirects. A route may not take the URL of an existing page.
+
 ## Open questions
 
 - Verify that `send_email` works with Email Routing enabled only on a subdomain.

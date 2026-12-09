@@ -1,3 +1,4 @@
+import { denyTarget, gateRequired, rememberAge, storedAge } from "./age";
 import { addLine, assertLine, count, parseLines, setLine, validLine, type Line } from "./cart";
 import { checkoutBody, isOrderSuccess, stockIds, stripeRedirect } from "./request";
 
@@ -64,6 +65,16 @@ async function checkout(form: HTMLFormElement) {
   return { ok: res.ok, status: res.status, data };
 }
 
+document.addEventListener("click", (e) => {
+  const el = e.target instanceof Element ? e.target : null;
+  if (el?.closest("[data-zc-age-confirm]")) {
+    rememberAge(() => localStorage);
+    gates().forEach((g) => (g.hidden = true));
+  }
+  const deny = el?.closest<HTMLElement>("[data-zc-age-deny]");
+  if (deny) location.href = denyTarget(deny.dataset.zcAgeDeny);
+});
+
 // Invalid data-attributes are ignored here; the cart API itself throws on bad input.
 document.addEventListener("click", (e) => {
   const el = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-zc-add]") : null;
@@ -73,10 +84,17 @@ document.addEventListener("click", (e) => {
   if (validLine(id, qty, 1)) cart.add(id, qty, el);
 });
 
+const gates = () => document.querySelectorAll<HTMLElement>("body [data-zc-age-gate]");
+
+function ageGate() {
+  if (gateRequired(document.documentElement.dataset.zcAgeGate, storedAge(() => localStorage))) gates().forEach((el) => el.removeAttribute("hidden"));
+}
+
 function init() {
   paint();
   loadStock();
   if (isOrderSuccess(location.pathname, location.search)) cart.clear();
+  ageGate();
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
 else init();

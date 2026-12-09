@@ -324,3 +324,103 @@ describe("custom product fields", () => {
     expect(await json(await call("GET", "/product-fields"))).toEqual([]);
   });
 });
+
+describe("slug changes leave a 301 behind", () => {
+  const redirects = async () => (await env.DB.prepare("SELECT from_path, to_path, source FROM redirects ORDER BY from_path").all()).results;
+
+  it("moves an active product's URL", async () => {
+    const created = await json(await call("POST", "/products", product()));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta" }));
+    expect(await redirects()).toEqual([{ from_path: "/products/tee", to_path: "/products/camiseta", source: "auto" }]);
+  });
+
+  it("moves a category's URL", async () => {
+    const created = await json(await call("POST", "/categories", category()));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }));
+    expect(await redirects()).toEqual([{ from_path: "/categories/shirts", to_path: "/categories/ropa", source: "auto" }]);
+  });
+
+  it("writes nothing for an archived product, or when the slug stays", async () => {
+    const created = await json(await call("POST", "/products", product({ status: "archived" })));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta", status: "archived" }));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta", status: "archived", name: "Nueva" }));
+    expect(await redirects()).toEqual([]);
+  });
+});
+
+describe("product and category moves never form loops or chains", () => {
+  const redirects = async () => (await env.DB.prepare("SELECT from_path, to_path, source FROM redirects ORDER BY from_path").all()).results;
+
+  it("a product that returns to its old slug drops the redirect that pointed away", async () => {
+    const created = await json(await call("POST", "/products", product()));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta" }));
+    await call("PUT", `/products/${created.id}`, product({ slug: "tee" }));
+    expect(await redirects()).toEqual([{ from_path: "/products/camiseta", to_path: "/products/tee", source: "auto" }]);
+  });
+
+  it("a product chain ends at the last URL", async () => {
+    const created = await json(await call("POST", "/products", product()));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta" }));
+    await call("PUT", `/products/${created.id}`, product({ slug: "otra" }));
+    expect(await redirects()).toEqual([
+      { from_path: "/products/camiseta", to_path: "/products/otra", source: "auto" },
+      { from_path: "/products/tee", to_path: "/products/otra", source: "auto" },
+    ]);
+  });
+
+  it("a category that returns to its old slug drops the redirect that pointed away", async () => {
+    const created = await json(await call("POST", "/categories", category()));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "shirts" }));
+    expect(await redirects()).toEqual([{ from_path: "/categories/ropa", to_path: "/categories/shirts", source: "auto" }]);
+  });
+
+  it("a category chain ends at the last URL", async () => {
+    const created = await json(await call("POST", "/categories", category()));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "moda" }));
+    expect(await redirects()).toEqual([
+      { from_path: "/categories/ropa", to_path: "/categories/moda", source: "auto" },
+      { from_path: "/categories/shirts", to_path: "/categories/moda", source: "auto" },
+    ]);
+  });
+
+  it("a product cannot move onto a URL a manual redirect owns", async () => {
+    await env.DB.prepare("INSERT INTO redirects (from_path, to_path, source, created_at) VALUES ('/products/camiseta', '/cart', 'manual', 1)").run();
+    const created = await json(await call("POST", "/products", product()));
+    expect((await call("PUT", `/products/${created.id}`, product({ slug: "camiseta" }))).status).toBe(422);
+  });
+
+  it("a category cannot move onto a URL a manual redirect owns", async () => {
+    await env.DB.prepare("INSERT INTO redirects (from_path, to_path, source, created_at) VALUES ('/categories/ropa', '/cart', 'manual', 1)").run();
+    const created = await json(await call("POST", "/categories", category()));
+    expect((await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }))).status).toBe(422);
+  });
+});
+
+describe("creating an item on a freed URL", () => {
+  const redirects = async () => (await env.DB.prepare("SELECT from_path, to_path, source FROM redirects ORDER BY from_path").all()).results;
+  const activeSlugs = async () => (await env.DB.prepare("SELECT slug FROM products WHERE status = 'active' ORDER BY slug").all<{ slug: string }>()).results.map((r) => r.slug);
+
+  it("a new active product takes the URL, drops the redirect, and is listed for the export", async () => {
+    const created = await json(await call("POST", "/products", product()));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta" }));
+    expect(await redirects()).toEqual([{ from_path: "/products/tee", to_path: "/products/camiseta", source: "auto" }]);
+    const fresh = product({ variants: [{ sku: "TEE-NEW", options: { size: "M" }, price_cents: 1500, stock: 3 }] });
+    expect((await call("POST", "/products", fresh)).status).toBe(201);
+    expect(await redirects()).toEqual([]);
+    expect(await activeSlugs()).toEqual(["camiseta", "tee"]);
+  });
+
+  it("a new category takes the URL and drops the redirect", async () => {
+    const created = await json(await call("POST", "/categories", category()));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }));
+    expect((await call("POST", "/categories", category())).status).toBe(201);
+    expect(await redirects()).toEqual([]);
+  });
+
+  it("a new category cannot take a URL a manual redirect owns", async () => {
+    await env.DB.prepare("INSERT INTO redirects (from_path, to_path, source, created_at) VALUES ('/categories/shirts', '/cart', 'manual', 1)").run();
+    expect((await call("POST", "/categories", category())).status).toBe(422);
+  });
+});

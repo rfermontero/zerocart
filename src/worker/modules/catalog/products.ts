@@ -93,7 +93,7 @@ function parseVariant(v: unknown): VariantInput {
 }
 
 // Writes the product, its category links and its variants in one batch. Returns null when the product does not exist.
-export async function saveProduct(db: D1Database, id: number | null, p: ProductInput): Promise<number | null> {
+export async function saveProduct(db: D1Database, id: number | null, p: ProductInput, extra: D1PreparedStatement[] = []): Promise<number | null> {
   if (id !== null && !(await db.prepare("SELECT 1 FROM products WHERE id = ?").bind(id).first())) return null;
   if (await countIn(db, "categories", p.category_ids) !== p.category_ids.length) fail("category_ids contains an unknown category");
   if (await countIn(db, "images", [...new Set(p.image_ids)]) !== new Set(p.image_ids).size) fail("a custom image field points to an unknown image");
@@ -167,7 +167,7 @@ export async function saveProduct(db: D1Database, id: number | null, p: ProductI
       .bind(...pre, JSON.stringify(p.components)),
   );
 
-  const results = await db.batch(stmts);
+  const results = await db.batch([...stmts, ...extra]);
   return id ?? (results[0].meta.last_row_id as number);
 }
 

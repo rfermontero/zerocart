@@ -1,4 +1,7 @@
+import { renderMarkdown } from "../../../shared/markdown";
 import { array, bool, fail, int, text } from "../checkout/validate";
+
+export { escapeHtml } from "../../../shared/markdown";
 
 export type ManualMethod = {
   id: string;
@@ -25,20 +28,7 @@ export function parseManualMethods(input: unknown): ManualMethod[] {
   return methods;
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
-
-// Escape first, then apply the only markup allowed: paragraphs, <br>, **bold**, http(s) links, variables.
+// Order variables are exposed as {{ order.<name> }}.
 export function renderInstructions(md: string, vars: Record<string, string>): string {
-  const inline = (line: string) =>
-    escapeHtml(line)
-      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" rel="noopener noreferrer">$1</a>')
-      .replace(/\{\{\s*order\.(\w+)\s*\}\}/g, (match, key: string) => (key in vars ? escapeHtml(vars[key]) : match));
-  return md
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p>${p.split("\n").map(inline).join("<br>")}</p>`)
-    .join("");
+  return renderMarkdown(md, Object.fromEntries(Object.entries(vars).map(([k, v]) => [`order.${k}`, v])));
 }
