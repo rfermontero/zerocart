@@ -175,3 +175,10 @@ describe("inlineScripts", () => {
     expect(inlineScripts('<script data-src="a.js">x</script><script src="a.js"></script><script type="module">y</script>')).toEqual(["x", "y"]);
   });
 });
+
+describe("image theme settings", () => {
+  it("resolves an image setting to the image in Liquid", async () => {
+    await buildSite({ themeDir: fixture("theme"), outDir: out, publicDir: join(dir, "none"), data: fixture("data/site.json") });
+    expect(await page("")).toMatch(/<img class="hero-image" src="\/media\/[0-9a-f]{12}\/1-w480\.webp"/);
+  });
+});

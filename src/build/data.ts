@@ -201,14 +201,14 @@ export function prepare(exp: ExportData, schema: ThemeSchema, warnings: string[]
   const home_sections = (setting<unknown[]>("theme.home_sections", []) as unknown[])
     .filter(isObject)
     .filter((s) => typeof s.type === "string" && sectionSchemas.has(s.type))
-    .map((s) => ({
-      type: s.type as string,
-      settings: themeValues(sectionSchemas.get(s.type as string)!.settings, s.settings),
-    }));
+    .map((s) => {
+      const fields = sectionSchemas.get(s.type as string)!.settings;
+      return { type: s.type as string, settings: customValues(themeValues(fields, s.settings), fields, imageById) };
+    });
 
   return {
     store: { currency: "EUR", ...setting<Record<string, string>>("store", {}) },
-    settings: themeValues(schema.settings, exp.settings["theme.settings"]),
+    settings: customValues(themeValues(schema.settings, exp.settings["theme.settings"]), schema.settings, imageById),
     routes,
     menus,
     home_sections,

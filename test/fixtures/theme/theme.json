@@ -22,6 +22,11 @@
         "list"
       ],
       "default": "grid"
+    },
+    {
+      "key": "hero",
+      "type": "image",
+      "label": "Imagen de portada"
     }
   ],
   "product_fields": [

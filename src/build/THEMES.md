@@ -40,6 +40,7 @@ assets/      *.js *.ts *.css         bundled entry points (esbuild, hashed)
 - `layout.liquid` wraps every page; the page body is `{{ content_for_layout | raw }}`.
 - `index.liquid` usually renders the home sections: `{% for section in home_sections %}{% section section.type %}{% endfor %}`. Inside a section, `section.settings` holds that section's values and `settings` the theme settings.
 - `checkout.liquid` serves `/checkout`, `/checkout/success` and `/checkout/cancel`; `checkout_status` is `null`, `"success"` or `"cancel"`.
+- Markdown is not rendered yet: `page.body_md` arrives as plain text until M7 adds the Markdown filter.
 - `page.liquid` serves static pages; a page whose template is `legal` uses `page.legal.liquid`.
 
 ## Liquid
@@ -49,7 +50,7 @@ Output is HTML-escaped. Use `| raw` only for trusted theme data.
 | Name | What it is |
 |---|---|
 | `store` | store settings: `name`, `currency` (default `EUR`), `url` |
-| `settings` | theme setting values, defaults applied |
+| `settings` | theme setting values, defaults applied; `image` settings are image objects (`settings.hero \| image_url: 960`), like `product.custom` |
 | `home_sections` | `[{type, settings}]` from the admin |
 | `menus.<handle>` | `[{label, url}]` |
 | `routes` | route patterns (see below) |

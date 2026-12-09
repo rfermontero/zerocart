@@ -20,7 +20,8 @@
       ]
     },
     "theme.settings": {
-      "accent": "#112233"
+      "accent": "#112233",
+      "hero": 1
     },
     "theme.home_sections": [
       {
