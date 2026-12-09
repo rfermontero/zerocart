@@ -1,9 +1,11 @@
 import { Hono } from "hono";
+import { DEFAULT_ROUTES } from "../../../build/data";
 import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
 import { getSetting, setSetting } from "../../lib/settings";
 import { fail, InvalidInput, isObject, oneOf, optText, slug, text } from "../catalog/validate";
 import { parseMenus } from "./menus";
+import { parseHours, parseRoutes, parseStore } from "./store";
 import { assertNoRedirectAt, currentRoutes, movedRedirect, parseRedirect, reservedSlugs, routeUrl } from "./urls";
 
 const PAGE_COLUMNS = "id, slug, title, body_md, template, status, seo_title, seo_description, updated_at";
@@ -85,6 +87,24 @@ pages.delete("/:id{[0-9]+}", async (c) => {
   const id = Number(c.req.param("id"));
   const result = await c.env.DB.prepare("DELETE FROM pages WHERE id = ?").bind(id).run();
   return result.meta.changes ? c.json({ id }) : c.json({ error: "not found" }, 404);
+});
+
+pages.get("/store", async (c) => {
+  const db = c.env.DB;
+  return c.json({ store: await getSetting(db, "store", {}), routes: await currentRoutes(db), hours: await getSetting(db, "hours", null) });
+});
+
+pages.put("/store", async (c) => {
+  const db = c.env.DB;
+  const body = await c.req.json<unknown>();
+  if (!isObject(body)) fail("body must be an object");
+  const store = parseStore(body.store);
+  const routes = parseRoutes(body.routes ?? {});
+  const hours = parseHours(body.hours ?? null);
+  await setSetting(db, "store", store);
+  await setSetting(db, "routes", routes);
+  await setSetting(db, "hours", hours);
+  return c.json({ store, routes: { ...DEFAULT_ROUTES, ...routes }, hours });
 });
 
 pages.get("/menus", async (c) => c.json({ menus: await getSetting(c.env.DB, "menus", {}) }));
