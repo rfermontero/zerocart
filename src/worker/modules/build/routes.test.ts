@@ -94,7 +94,7 @@ describe("GET /export/images/:id/:kind", () => {
 
   it("streams from R2 when the IMAGES bucket is bound", async () => {
     await seedCatalog();
-    await env.IMAGES.put("images/1/w480", bytes);
+    await env.IMAGES!.put("images/1/w480", bytes);
     const res = await build.request("/export/images/1/w480", { headers: bearer }, withEnv());
     expect(res.status).toBe(200);
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
