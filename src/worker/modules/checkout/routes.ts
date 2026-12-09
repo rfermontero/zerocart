@@ -203,4 +203,31 @@ checkout.post("/", async (c) => {
   );
 });
 
+checkout.get("/orders/:token", async (c) => {
+  const token = c.req.param("token");
+  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) return c.json({ error: "not_found" }, 404);
+  const db = c.env.DB;
+  const order = await db
+    .prepare(
+      `SELECT id, number, status, payment_method, subtotal_cents, shipping_cents, surcharge_cents, total_cents, currency, expires_at
+       FROM orders WHERE public_token = ?`,
+    )
+    .bind(token)
+    .first<{ id: number; number: string; status: string; payment_method: string; total_cents: number; currency: string; [k: string]: unknown }>();
+  if (!order) return c.json({ error: "not_found" }, 404);
+  const { results: items } = await db
+    .prepare("SELECT name, options, unit_price_cents, quantity FROM order_items WHERE order_id = ? ORDER BY rowid")
+    .bind(order.id)
+    .all();
+  let instructions_html: string | null = null;
+  if (order.status === "awaiting_payment") {
+    const method = (await getSetting<ManualMethod[]>(db, "payments.manual", [])).find((m) => m.id === order.payment_method);
+    if (method) {
+      instructions_html = renderInstructions(method.instructions_md, { number: order.number, total: money(order.total_cents, order.currency) });
+    }
+  }
+  const { id: _id, payment_method: _method, ...summary } = order;
+  return c.json({ ...summary, items, instructions_html });
+});
+
 export default checkout;
