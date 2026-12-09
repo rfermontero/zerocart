@@ -1,0 +1,50 @@
+{% if checkout_status == "success" %}
+<section data-zc-order aria-live="polite">
+  <h1>Thank you</h1>
+  <p>Your order is being processed. Keep this page to check its status.</p>
+  <p data-zc-order-status></p>
+</section>
+{% elsif checkout_status == "cancel" %}
+<h1>Checkout cancelled</h1>
+<p>No payment was taken. Your cart is still saved. <a href="{{ routes.checkout }}">Return to checkout</a></p>
+{% else %}
+<h1>Checkout</h1>
+<form data-zc-checkout data-zc-terms-route="{{ routes.page }}" data-zc-success-route="{{ routes.checkout_success }}">
+  <fieldset>
+    <legend>Contact</legend>
+    <label for="customer-name">Full name</label>
+    <input id="customer-name" name="customer.name" autocomplete="name" required maxlength="200">
+    <label for="customer-email">Email</label>
+    <input id="customer-email" name="customer.email" type="email" autocomplete="email" required maxlength="254">
+    <label for="customer-phone">Phone (optional)</label>
+    <input id="customer-phone" name="customer.phone" type="tel" autocomplete="tel" maxlength="40">
+  </fieldset>
+  <fieldset>
+    <legend>Shipping address</legend>
+    <label for="address-line1">Address</label>
+    <input id="address-line1" name="address.line1" autocomplete="address-line1" required maxlength="200">
+    <label for="address-line2">Address line 2 (optional)</label>
+    <input id="address-line2" name="address.line2" autocomplete="address-line2" maxlength="200">
+    <label for="address-city">City</label>
+    <input id="address-city" name="address.city" autocomplete="address-level2" required maxlength="100">
+    <label for="address-postal">Postal code</label>
+    <input id="address-postal" name="address.postal_code" autocomplete="postal-code" required maxlength="20">
+    <label for="address-province">Province (optional)</label>
+    <input id="address-province" name="address.province" autocomplete="address-level1" maxlength="100">
+    <label for="address-country">Country code</label>
+    <input id="address-country" name="address.country" value="ES" autocomplete="country" required pattern="[A-Za-z]{2}" maxlength="2">
+  </fieldset>
+  <fieldset data-zc-methods>
+    <legend>Payment method</legend>
+  </fieldset>
+  <label for="shipping-rate">Shipping</label>
+  <select id="shipping-rate" name="shipping_rate_id" required data-zc-rates></select>
+  <div data-zc-age hidden>
+    <label><input type="checkbox" name="age_confirmed" value="yes"> <span data-zc-age-text></span></label>
+  </div>
+  <label><input type="checkbox" name="accept_terms" value="yes" required> I accept the <a href="#" data-zc-terms hidden>terms and conditions</a></label>
+  <div data-zc-turnstile></div>
+  <button type="submit" class="button">Place order</button>
+  <div role="status" data-zc-result></div>
+</form>
+{% endif %}

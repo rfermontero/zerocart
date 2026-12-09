@@ -1,0 +1,8 @@
+<section class="hero">
+  {% if section.settings.image %}<img class="hero-image" src="{{ section.settings.image | image_url: 960 }}" srcset="{{ section.settings.image | image_srcset }}" sizes="100vw" alt="{{ section.settings.image_alt }}">{% endif %}
+  <div class="hero-copy">
+    <h2>{{ section.settings.title }}</h2>
+    {% if section.settings.text %}<p class="pre">{{ section.settings.text }}</p>{% endif %}
+    {% if section.settings.button_label %}<a class="button" href="{{ section.settings.button_url }}">{{ section.settings.button_label }}</a>{% endif %}
+  </div>
+</section>

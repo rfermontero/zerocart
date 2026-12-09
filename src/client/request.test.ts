@@ -53,6 +53,11 @@ describe("checkoutBody", () => {
     expect(body.items).toEqual([{ variantId: 1, qty: 1 }]);
     expect(Object.keys(body)).not.toContain("unknown");
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    expect(body.turnstile_token).toBeNull();
+    expect(body).not.toHaveProperty("turnstile_token");
+  });
+
+  it("omits the Turnstile token when there is no widget, so the worker never sees null", () => {
+    const body = checkoutBody([["customer.name", "Ana"], ["accept_terms", "on"]], [{ variantId: 1, qty: 1 }]);
+    expect(body).not.toHaveProperty("turnstile_token");
   });
 });

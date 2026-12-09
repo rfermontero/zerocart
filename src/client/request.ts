@@ -16,8 +16,10 @@ export function checkoutBody(entries: [string, string][], items: Line[]): Record
     address: {},
     accept_terms: entries.some(([k]) => k === "accept_terms"),
     age_confirmed: entries.some(([k]) => k === "age_confirmed"),
-    turnstile_token: entries.find(([k]) => k === "cf-turnstile-response")?.[1] ?? null,
   };
+  // No widget means no key: the worker rejects a null token.
+  const token = entries.find(([k]) => k === "cf-turnstile-response")?.[1];
+  if (token) body.turnstile_token = token;
   for (const [key, value] of entries) {
     const dot = key.indexOf(".");
     const group = dot > 0 ? key.slice(0, dot) : "";

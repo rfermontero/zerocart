@@ -1,0 +1,16 @@
+{
+  "name": "my-store",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "zerocart dev --theme ./theme",
+    "seed": "zerocart seed",
+    "build": "zerocart build --theme ./theme --out dist/site --source $ZC_SOURCE_URL"
+  },
+  "dependencies": {
+    "zerocart": "github:rfermontero/zerocart"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

@@ -1,0 +1,7 @@
+<header class="site-header">
+  <a class="brand" href="/">{{ store.name }}</a>
+  <nav aria-label="Main">
+    {% for item in menus.header %}<a href="{{ item.url }}">{{ item.label }}</a>{% endfor %}
+  </nav>
+  <a href="{{ routes.cart }}" data-zc-cart-toggle>Cart (<span data-zc-count>0</span>)</a>
+</header>

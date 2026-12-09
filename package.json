@@ -4,6 +4,9 @@
   "description": "E-commerce framework for Cloudflare's free plan: Workers, D1, Static Assets and Stripe Checkout.",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.2"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rfermontero/zerocart.git"

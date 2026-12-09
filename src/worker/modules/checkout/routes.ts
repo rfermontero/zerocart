@@ -77,7 +77,7 @@ function parseOrder(input: unknown) {
     methodId: text(o.method_id, 1, 40, "method_id"),
     rateId: text(o.shipping_rate_id, 1, 40, "shipping_rate_id"),
     ageConfirmed: o.age_confirmed === undefined ? false : bool(o.age_confirmed, "age_confirmed"),
-    turnstileToken: o.turnstile_token === undefined ? undefined : text(o.turnstile_token, 1, 2048, "turnstile_token"),
+    turnstileToken: o.turnstile_token == null ? undefined : text(o.turnstile_token, 1, 2048, "turnstile_token"),
   };
 }
 

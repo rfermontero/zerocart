@@ -1,0 +1,3 @@
+<h1>{{ category.name }}</h1>
+{% if category.description %}<p class="pre">{{ category.description }}</p>{% endif %}
+<ul class="product-grid">{% for product in category.products %}<li>{% include 'snippets/product-card' %}</li>{% endfor %}</ul>

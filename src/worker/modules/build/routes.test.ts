@@ -60,9 +60,10 @@ afterEach(() => {
 });
 
 describe("GET /export", () => {
-  it("is not found when BUILD_TOKEN is unset", async () => {
+  it("answers 503 build_token_missing when BUILD_TOKEN is unset, so a forgotten secret fails the build", async () => {
     const res = await build.request("/export", { headers: bearer }, withEnv({ BUILD_TOKEN: undefined }));
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "build_token_missing" });
   });
 
   it("rejects a wrong token", async () => {
