@@ -63,14 +63,17 @@ async function categoryInput(db: D1Database, body: unknown, selfId: number | nul
 }
 
 catalog.post("/categories", async (c) => {
-  const input = await categoryInput(c.env.DB, await c.req.json<unknown>(), null);
-  const row = await c.env.DB
-    .prepare(
-      `INSERT INTO categories (slug, name, description, parent_id, position, seo_title, seo_description) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${CATEGORY_COLUMNS}`,
-    )
-    .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description)
-    .first();
-  return c.json(row, 201);
+  const db = c.env.DB;
+  const input = await categoryInput(db, await c.req.json<unknown>(), null);
+  const stmts = await claimUrl(db, routeUrl((await currentRoutes(db)).category, input.slug));
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO categories (slug, name, description, parent_id, position, seo_title, seo_description) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${CATEGORY_COLUMNS}`,
+      )
+      .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description),
+  );
+  return c.json((await db.batch(stmts)).at(-1)!.results[0], 201);
 });
 
 catalog.put("/categories/:id{[0-9]+}", async (c) => {
@@ -107,8 +110,11 @@ catalog.delete("/categories/:id{[0-9]+}", async (c) => {
 catalog.get("/products", async (c) => c.json(await listProducts(c.env.DB)));
 
 catalog.post("/products", async (c) => {
-  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(c.env.DB));
-  const id = (await saveProduct(c.env.DB, null, input)) as number;
+  const db = c.env.DB;
+  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(db));
+  // A live product takes its URL: a redirect left there by an earlier move is dropped.
+  const extra = input.status === "active" ? await claimUrl(db, routeUrl((await currentRoutes(db)).product, input.slug)) : [];
+  const id = (await saveProduct(db, null, input, extra)) as number;
   return c.json(await readProduct(c.env.DB, id), 201);
 });
 

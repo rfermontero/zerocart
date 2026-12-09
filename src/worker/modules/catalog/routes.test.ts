@@ -397,3 +397,30 @@ describe("product and category moves never form loops or chains", () => {
     expect((await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }))).status).toBe(422);
   });
 });
+
+describe("creating an item on a freed URL", () => {
+  const redirects = async () => (await env.DB.prepare("SELECT from_path, to_path, source FROM redirects ORDER BY from_path").all()).results;
+  const activeSlugs = async () => (await env.DB.prepare("SELECT slug FROM products WHERE status = 'active' ORDER BY slug").all<{ slug: string }>()).results.map((r) => r.slug);
+
+  it("a new active product takes the URL, drops the redirect, and is listed for the export", async () => {
+    const created = await json(await call("POST", "/products", product()));
+    await call("PUT", `/products/${created.id}`, product({ slug: "camiseta" }));
+    expect(await redirects()).toEqual([{ from_path: "/products/tee", to_path: "/products/camiseta", source: "auto" }]);
+    const fresh = product({ variants: [{ sku: "TEE-NEW", options: { size: "M" }, price_cents: 1500, stock: 3 }] });
+    expect((await call("POST", "/products", fresh)).status).toBe(201);
+    expect(await redirects()).toEqual([]);
+    expect(await activeSlugs()).toEqual(["camiseta", "tee"]);
+  });
+
+  it("a new category takes the URL and drops the redirect", async () => {
+    const created = await json(await call("POST", "/categories", category()));
+    await call("PUT", `/categories/${created.id}`, category({ slug: "ropa" }));
+    expect((await call("POST", "/categories", category())).status).toBe(201);
+    expect(await redirects()).toEqual([]);
+  });
+
+  it("a new category cannot take a URL a manual redirect owns", async () => {
+    await env.DB.prepare("INSERT INTO redirects (from_path, to_path, source, created_at) VALUES ('/categories/shirts', '/cart', 'manual', 1)").run();
+    expect((await call("POST", "/categories", category())).status).toBe(422);
+  });
+});
