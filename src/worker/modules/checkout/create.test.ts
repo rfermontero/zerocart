@@ -15,7 +15,8 @@ const order = (over: Record<string, unknown> = {}) => ({
   accept_terms: true,
   ...over,
 });
-const post = (body: unknown, testEnv = env) => call("/api/checkout", json("POST", body), testEnv, ctx);
+const insecureEnv = { ...env, ZC_INSECURE_SKIP_TURNSTILE: "1" } as typeof env;
+const post = (body: unknown, testEnv = insecureEnv) => call("/api/checkout", json("POST", body), testEnv, ctx);
 const row = async <T>(sql: string) => env.DB.prepare(sql).first<T>();
 const count = async (table: string) => (await row<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))!.n;
 const stock = async (id: number) => (await row<{ stock: number | null }>(`SELECT stock FROM variants WHERE id = ${id}`))!.stock;
@@ -121,7 +122,7 @@ describe("validation", () => {
   });
 
   it("rejects malformed JSON", async () => {
-    expect((await call("/api/checkout", { method: "POST", body: "{x" }, env, ctx)).status).toBe(400);
+    expect((await call("/api/checkout", { method: "POST", body: "{x" }, insecureEnv, ctx)).status).toBe(400);
   });
 
   it("rejects draft or unknown products with 409", async () => {
@@ -180,31 +181,45 @@ describe("stock reservation", () => {
 
 describe("Turnstile", () => {
   const secretEnv = { ...env, TURNSTILE_SECRET: "secret" } as typeof env;
-  const verify = (success: boolean) =>
+  const verdict = (success: boolean) =>
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success }), { headers: { "content-type": "application/json" } }));
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("is skipped when TURNSTILE_SECRET is unset", async () => {
-    expect((await post(order())).status).toBe(201);
+  it("fails closed with 503 when TURNSTILE_SECRET is unset", async () => {
+    const res = await post(order(), env);
+    expect(res.status).toBe(503);
+    expect(await count("orders")).toBe(0);
+  });
+
+  it("skips the check only when ZC_INSECURE_SKIP_TURNSTILE is 1", async () => {
+    expect((await post(order(), { ...env, ZC_INSECURE_SKIP_TURNSTILE: "0" } as typeof env)).status).toBe(503);
+    expect((await post(order(), insecureEnv)).status).toBe(201);
   });
 
   it("verifies the token server-side and accepts a valid one", async () => {
-    const spy = verify(true);
+    const spy = verdict(true);
     expect((await post(order({ turnstile_token: "tok" }), secretEnv)).status).toBe(201);
     const [url, init] = spy.mock.calls[0];
     expect(String(url)).toBe("https://challenges.cloudflare.com/turnstile/v0/siteverify");
     expect(JSON.parse(String(init?.body))).toMatchObject({ secret: "secret", response: "tok" });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("rejects an invalid token with 403 and writes nothing", async () => {
-    verify(false);
+    verdict(false);
     expect((await post(order({ turnstile_token: "bad" }), secretEnv)).status).toBe(403);
     expect(await count("orders")).toBe(0);
   });
 
+  it("rejects when Turnstile is unreachable or times out, failing closed", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("timeout", "TimeoutError"));
+    expect((await post(order({ turnstile_token: "tok" }), secretEnv)).status).toBe(403);
+    expect(await count("orders")).toBe(0);
+  });
+
   it("rejects a missing token without calling Turnstile", async () => {
-    const spy = verify(true);
+    const spy = verdict(true);
     expect((await post(order(), secretEnv)).status).toBe(403);
     expect(spy).not.toHaveBeenCalled();
   });

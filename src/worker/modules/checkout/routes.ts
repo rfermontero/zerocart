@@ -85,14 +85,17 @@ function parseOrder(input: unknown) {
 }
 
 async function turnstileOk(env: Env, token: string | undefined, ip: string | undefined): Promise<boolean> {
-  if (!env.TURNSTILE_SECRET) return true;
+  if (!env.TURNSTILE_SECRET) return true; // reachable only with ZC_INSECURE_SKIP_TURNSTILE=1
   if (!token) return false;
   const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ secret: env.TURNSTILE_SECRET, response: token, remoteip: ip }),
+    signal: AbortSignal.timeout(5000),
   }).catch(() => null);
-  return res?.ok === true && ((await res.json()) as { success?: boolean }).success === true;
+  if (!res?.ok) return false;
+  const verdict = (await res.json().catch(() => null)) as { success?: boolean } | null;
+  return verdict?.success === true;
 }
 
 function isAfterHours(hours: Hours | null): boolean {
@@ -106,6 +109,7 @@ const publicToken = () =>
 const money = (cents: number, currency: string) => `${(cents / 100).toFixed(2)} ${currency}`;
 
 checkout.post("/", async (c) => {
+  if (!c.env.TURNSTILE_SECRET && c.env.ZC_INSECURE_SKIP_TURNSTILE !== "1") return c.json({ error: "turnstile_not_configured" }, 503);
   if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) return c.json({ error: "payload_too_large" }, 413);
   const bytes = await c.req.arrayBuffer();
   if (bytes.byteLength > MAX_BODY_BYTES) return c.json({ error: "payload_too_large" }, 413);

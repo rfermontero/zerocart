@@ -8,6 +8,7 @@ export interface Env {
   BUILD_TOKEN?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
+  ZC_INSECURE_SKIP_TURNSTILE?: string;
   RESEND_API_KEY?: string;
   ZC_SECRET_KEY: string;
   GOOGLE_CLIENT_ID: string;
