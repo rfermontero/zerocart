@@ -1,10 +1,25 @@
-import en from "./en.json";
-import es from "./es.json";
+import shellEn from "../shell/en.json";
+import shellEs from "../shell/es.json";
+import catalogEn from "../sections/catalog/en.json";
+import catalogEs from "../sections/catalog/es.json";
+import ordersEn from "../sections/orders/en.json";
+import ordersEs from "../sections/orders/es.json";
+import pagesEn from "../sections/pages/en.json";
+import pagesEs from "../sections/pages/es.json";
+import themeEn from "../sections/theme/en.json";
+import themeEs from "../sections/theme/es.json";
+import paymentsEn from "../sections/payments/en.json";
+import paymentsEs from "../sections/payments/es.json";
+import rulesEn from "../sections/rules/en.json";
+import rulesEs from "../sections/rules/es.json";
+import settingsEn from "../sections/settings/en.json";
+import settingsEs from "../sections/settings/es.json";
 
-const dictionaries: Record<string, Record<string, string>> = { en, es };
-const lang = navigator.language.slice(0, 2);
-const dictionary = dictionaries[lang] ?? en;
+const en: Record<string, string> = Object.assign({}, shellEn, catalogEn, ordersEn, pagesEn, themeEn, paymentsEn, rulesEn, settingsEn);
+const es: Record<string, string> = Object.assign({}, shellEs, catalogEs, ordersEs, pagesEs, themeEs, paymentsEs, rulesEs, settingsEs);
 
-export function t(key: keyof typeof en): string {
-  return dictionary[key] ?? en[key];
+const dictionary = navigator.language.startsWith("es") ? es : en;
+
+export function t(key: string): string {
+  return dictionary[key] ?? en[key] ?? key;
 }
