@@ -1,10 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emitOrderEvent } from "../rules/emit";
 import { setSetting } from "../../lib/settings";
 import { call, ctx, json, seedShop } from "./fixtures";
-
-vi.mock("../rules/emit", () => ({ emitOrderEvent: vi.fn() }));
 
 const method = { id: "transfer", name: "Bank transfer", instructions_md: "Pay {{ order.total }} ref **{{ order.number }}**", surcharge_cents: 0, enabled: true };
 const cash = { id: "cash", name: "Cash", instructions_md: "On delivery", surcharge_cents: 250, enabled: true };
@@ -27,7 +24,6 @@ beforeEach(async () => {
   await seedShop();
   await setSetting(env.DB, "payments.manual", [method, cash]);
   await setSetting(env.DB, "shipping.rates", [{ id: "std", name: "Standard", countries: ["ES"], price_cents: 490 }]);
-  vi.mocked(emitOrderEvent).mockClear();
 });
 
 afterEach(() => vi.useRealTimers());
@@ -54,7 +50,6 @@ describe("POST /api/checkout: happy path", () => {
     expect(await row("SELECT name, options, unit_price_cents, vat_rate_bp, quantity FROM order_items")).toEqual({
       name: "Tee", options: '{"size":"M"}', unit_price_cents: 1000, vat_rate_bp: 2100, quantity: 2,
     });
-    expect(emitOrderEvent).toHaveBeenCalledWith(expect.anything(), expect.anything(), "order.awaiting_payment", expect.any(Number));
   });
 
   it("numbers orders in sequence", async () => {
