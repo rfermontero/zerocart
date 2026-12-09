@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Env } from "../../env";
+import { deriveKey } from "../../lib/keys";
 import { requireAdmin } from "../../lib/require-admin";
 import { clearSessionCookie, createSession, destroySession, setSessionCookie, SESSION_COOKIE } from "../../lib/session";
 import { authorizeUrl, b64uDecode, b64uEncode, exchangeCode, pkceChallenge, randomToken, verifyIdToken } from "./google";
@@ -12,26 +13,16 @@ const decoder = new TextDecoder();
 
 type OidcState = { state: string; nonce: string; verifier: string };
 
-async function hmacKey(env: Env): Promise<CryptoKey> {
-  return crypto.subtle.importKey(
-    "raw",
-    Uint8Array.from(atob(env.ZC_SECRET_KEY), (ch) => ch.charCodeAt(0)),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"],
-  );
-}
-
 async function sealState(env: Env, value: OidcState): Promise<string> {
   const body = b64uEncode(encoder.encode(JSON.stringify(value)));
-  const mac = await crypto.subtle.sign("HMAC", await hmacKey(env), encoder.encode(body));
+  const mac = await crypto.subtle.sign("HMAC", await deriveKey(env, "oidc-state", ["sign", "verify"], "HMAC"), encoder.encode(body));
   return `${body}.${b64uEncode(new Uint8Array(mac))}`;
 }
 
 async function openState(env: Env, sealed: string): Promise<OidcState | null> {
   try {
     const [body, mac] = sealed.split(".");
-    const valid = await crypto.subtle.verify("HMAC", await hmacKey(env), b64uDecode(mac), encoder.encode(body));
+    const valid = await crypto.subtle.verify("HMAC", await deriveKey(env, "oidc-state", ["sign", "verify"], "HMAC"), b64uDecode(mac), encoder.encode(body));
     return valid ? (JSON.parse(decoder.decode(b64uDecode(body))) as OidcState) : null;
   } catch {
     return null;
