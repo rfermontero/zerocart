@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../../i18n";
-import { type Category, call, errorText, type FieldDef, type Product } from "./api";
+import { type Category, call, errorText, type FieldDef, type Image, type Product } from "./api";
 import { ProductImages } from "./images";
 
 type ListRow = { id: number; name: string; status: string; price_cents: number | null };
@@ -270,7 +270,12 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
             <label key={f.key}>
               {f.key}
               {f.required && " *"}
-              <CustomInput field={f} value={draft.custom[f.key] ?? ""} onChange={(value) => update({ custom: { ...draft.custom, [f.key]: value } })} />
+              <CustomInput
+                field={f}
+                value={draft.custom[f.key] ?? ""}
+                images={product?.images ?? []}
+                onChange={(value) => update({ custom: { ...draft.custom, [f.key]: f.type === "image" && value !== "" ? Number(value) : value } })}
+              />
             </label>
           ))}
         </fieldset>
@@ -301,8 +306,23 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
   );
 }
 
-function CustomInput({ field, value, onChange }: { field: FieldDef; value: string | number | boolean; onChange: (value: string) => void }) {
+function CustomInput({ field, value, images, onChange }: {
+  field: FieldDef;
+  value: string | number | boolean;
+  images: Image[];
+  onChange: (value: string) => void;
+}) {
   const text = String(value);
+  if (field.type === "image") {
+    return (
+      <select value={text} onChange={(e) => onChange(e.currentTarget.value)}>
+        <option value="" />
+        {images.map((img) => (
+          <option key={img.id} value={img.id}>{img.alt || `#${img.id}`}</option>
+        ))}
+      </select>
+    );
+  }
   if (field.type === "select") {
     return (
       <select value={text} onChange={(e) => onChange(e.currentTarget.value)}>
