@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../../api";
 import { t } from "../../i18n";
+import StoreSettings from "./store";
 
 type Admin = { email: string; created_at: number };
 
@@ -40,7 +41,9 @@ export default function Section() {
   };
 
   return (
-    <section>
+    <div>
+      <StoreSettings />
+      <section>
       <h2>{t("settings.admins.title")}</h2>
       {error && <p role="alert">{error}</p>}
       <ul>
@@ -65,6 +68,7 @@ export default function Section() {
         />{" "}
         <button type="submit">{t("settings.admins.add")}</button>
       </form>
-    </section>
+      </section>
+    </div>
   );
 }
