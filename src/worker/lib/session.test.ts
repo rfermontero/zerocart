@@ -27,12 +27,13 @@ describe("createSession", () => {
 });
 
 describe("destroySession", () => {
-  it("deletes the session row for the token", async () => {
+  it("deletes only the session for the given token", async () => {
     await addAdmin();
-    const token = await createSession(env.DB, admin);
-    await destroySession(env.DB, token);
-    const { results } = await env.DB.prepare("SELECT token_hash FROM sessions").all();
-    expect(results).toHaveLength(0);
+    const destroyed = await createSession(env.DB, admin);
+    const kept = await createSession(env.DB, admin);
+    await destroySession(env.DB, destroyed);
+    const { results } = await env.DB.prepare("SELECT token_hash FROM sessions").all<{ token_hash: string }>();
+    expect(results.map((r) => r.token_hash)).toEqual([await hashToken(kept)]);
   });
 });
 
