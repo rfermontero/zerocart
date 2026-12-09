@@ -1,11 +1,9 @@
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
-import type { Env } from "../env";
+import type { AppEnv } from "../env";
 import { hashToken, SESSION_COOKIE } from "./session";
 
-export type AdminEnv = { Bindings: Env; Variables: { admin: { email: string } } };
-
-export const requireAdmin = createMiddleware<AdminEnv>(async (c, next) => {
+export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
   const token = getCookie(c, SESSION_COOKIE);
   const row = token
     ? await c.env.DB.prepare(

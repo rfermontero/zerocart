@@ -10,10 +10,10 @@ import pages from "./modules/pages/routes";
 import payments from "./modules/payments/routes";
 import rules from "./modules/rules/routes";
 import { handleRuleQueue } from "./modules/rules/queue";
-import type { Env } from "./env";
+import type { AppEnv, Env } from "./env";
 import { purgeExpiredSessions } from "./lib/session";
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<AppEnv>();
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 app.route("/api/auth", auth);

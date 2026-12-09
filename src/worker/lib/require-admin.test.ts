@@ -1,11 +1,12 @@
 import { env } from "cloudflare:test";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { requireAdmin, type AdminEnv } from "./require-admin";
+import type { AppEnv } from "../env";
+import { requireAdmin } from "./require-admin";
 import { createSession, SESSION_COOKIE } from "./session";
 
 const admin = "owner@example.com";
-const app = new Hono<AdminEnv>();
+const app = new Hono<AppEnv>();
 app.get("/protected", requireAdmin, (c) => c.json({ email: c.var.admin.email }));
 
 const request = (token?: string) =>
