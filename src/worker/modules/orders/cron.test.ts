@@ -22,6 +22,13 @@ describe("runOrderCron", () => {
     expect(await stock(1)).toBe(5);
   });
 
+  it("cancels expired pending Stripe orders and restores their stock too", async () => {
+    const o = await makeOrder({ status: "pending", expiresAt: past(), lines: [{ variantId: 1, qty: 2 }] });
+    await runOrderCron(env, ctx);
+    expect(await status(o.id)).toBe("cancelled");
+    expect(await stock(1)).toBe(5);
+  });
+
   it("leaves unexpired and paid orders alone", async () => {
     const fresh = await makeOrder({ expiresAt: future(), lines: [{ variantId: 1, qty: 1 }] });
     const paid = await makeOrder({ status: "paid", expiresAt: past(), lines: [{ variantId: 1, qty: 1 }] });

@@ -4,8 +4,11 @@ import { requireAdmin } from "../../lib/require-admin";
 import { fail, int, onInvalid, text } from "../checkout/validate";
 import { emitOrderEvent, type OrderEvent } from "../rules/emit";
 import { cancelOrders } from "./cancel";
+import { stripeRequest } from "../payments/stripe";
+import { stripeSecretKey } from "../payments/stripe-settings";
 
 const STATUSES = ["pending", "awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review"];
+const REFUNDABLE = ["paid", "shipped", "needs_review"];
 
 const orders = new Hono<AppEnv>();
 orders.use("*", requireAdmin);
@@ -79,6 +82,29 @@ orders.post("/:id/cancel", async (c) => {
   const id = idParam(c);
   const cancelled = await cancelOrders(c.env, c.executionCtx, [id], ["awaiting_payment", "paid"]);
   return cancelled.length ? c.json({ ok: true, id }) : rejected(c, id);
+});
+
+orders.post("/:id/refund", async (c) => {
+  const id = idParam(c);
+  const order = await c.env.DB.prepare("SELECT status, payment_method, stripe_payment_intent FROM orders WHERE id = ?")
+    .bind(id)
+    .first<{ status: string; payment_method: string; stripe_payment_intent: string | null }>();
+  if (!order) return c.json({ error: "not_found" }, 404);
+  if (order.payment_method !== "stripe" || !order.stripe_payment_intent || !REFUNDABLE.includes(order.status)) {
+    return c.json({ error: "invalid_transition", status: order.status }, 409);
+  }
+  const key = await stripeSecretKey(c.env);
+  if (!key) return c.json({ error: "stripe_not_configured" }, 409);
+  try {
+    // The idempotency key makes a double click or a retry refund only once.
+    await stripeRequest(key, "POST", "/refunds", { payment_intent: order.stripe_payment_intent }, `refund-${id}`);
+  } catch (err) {
+    return c.json({ error: "stripe_error", message: err instanceof Error ? err.message : String(err) }, 502);
+  }
+  const r = await c.env.DB.prepare(`UPDATE orders SET status = 'refunded' WHERE id = ? AND status IN (${REFUNDABLE.map(() => "?").join(",")})`)
+    .bind(id, ...REFUNDABLE)
+    .run();
+  return applied(c, id, r.meta.changes, "order.refunded");
 });
 
 export default orders;
