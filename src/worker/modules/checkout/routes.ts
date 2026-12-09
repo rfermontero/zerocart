@@ -1,9 +1,17 @@
 import { Hono } from "hono";
-import type { AppEnv } from "../../env";
+import type { AppEnv, Env } from "../../env";
 import { getSetting } from "../../lib/settings";
-import type { ManualMethod } from "../payments/manual";
-import { DEFAULT_OPTIONS, type CheckoutOptions, type ShippingRate } from "./settings";
-import { fail, onInvalid } from "./validate";
+import { renderInstructions, type ManualMethod } from "../payments/manual";
+import { emitOrderEvent } from "../rules/emit";
+import { DEFAULT_OPTIONS, selectShippingRate, shippingCents, type CheckoutOptions, type ShippingRate } from "./settings";
+import { array, bool, fail, int, onInvalid, text } from "./validate";
+
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_LINES = 20;
+const MAX_QTY = 99;
+
+type Hours = { open: string; close: string; tz: string };
+type Product = { id: number; price_cents: number; stock: number | null; options: string; name: string; kind: string; status: string; vat_rate_bp: number; min_age: number | null };
 
 const checkout = new Hono<AppEnv>();
 checkout.onError(onInvalid);
@@ -36,6 +44,163 @@ checkout.get("/stock", async (c) => {
     .bind(...ids)
     .all<{ id: number; stock: number | null }>();
   return c.json(Object.fromEntries(results.map((r) => [r.id, r.stock])));
+});
+
+function parseOrder(input: unknown) {
+  const o = (input ?? {}) as Record<string, unknown>;
+  const lines = new Map<number, number>();
+  for (const item of array(o.items, MAX_LINES, "items")) {
+    const { variantId, qty } = (item ?? {}) as Record<string, unknown>;
+    const id = int(variantId, 1, 2147483647, "variantId");
+    const sum = (lines.get(id) ?? 0) + int(qty, 1, MAX_QTY, "qty");
+    if (sum > MAX_QTY) fail(`qty must be at most ${MAX_QTY} per line`);
+    lines.set(id, sum);
+  }
+  if (lines.size === 0) fail("items must not be empty");
+
+  const c = (o.customer ?? {}) as Record<string, unknown>;
+  const a = (o.address ?? {}) as Record<string, unknown>;
+  const email = text(c.email, 3, 254, "email");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail("email is not valid");
+  const address = {
+    line1: text(a.line1, 1, 200, "line1"),
+    line2: a.line2 == null ? "" : text(a.line2, 0, 200, "line2"),
+    city: text(a.city, 1, 100, "city"),
+    postal_code: text(a.postal_code, 1, 20, "postal_code"),
+    province: a.province == null ? "" : text(a.province, 0, 100, "province"),
+    country: text(a.country, 2, 2, "country"),
+  };
+  if (!/^[A-Z]{2}$/.test(address.country)) fail("country must be an ISO 3166-1 alpha-2 code");
+  if (o.accept_terms !== true) fail("accept_terms must be true");
+
+  return {
+    lines,
+    customer: { name: text(c.name, 1, 200, "name"), email, phone: c.phone == null ? "" : text(c.phone, 0, 40, "phone") },
+    address,
+    methodId: text(o.method_id, 1, 40, "method_id"),
+    rateId: text(o.shipping_rate_id, 1, 40, "shipping_rate_id"),
+    ageConfirmed: o.age_confirmed === undefined ? false : bool(o.age_confirmed, "age_confirmed"),
+    turnstileToken: o.turnstile_token === undefined ? undefined : text(o.turnstile_token, 1, 2048, "turnstile_token"),
+  };
+}
+
+async function turnstileOk(env: Env, token: string | undefined, ip: string | undefined): Promise<boolean> {
+  if (!env.TURNSTILE_SECRET) return true;
+  if (!token) return false;
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ secret: env.TURNSTILE_SECRET, response: token, remoteip: ip }),
+  }).catch(() => null);
+  return res?.ok === true && ((await res.json()) as { success?: boolean }).success === true;
+}
+
+function isAfterHours(hours: Hours | null): boolean {
+  if (!hours) return false;
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: hours.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  return time < hours.open || time >= hours.close;
+}
+
+const publicToken = () =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const money = (cents: number, currency: string) => `${(cents / 100).toFixed(2)} ${currency}`;
+
+checkout.post("/", async (c) => {
+  if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) return c.json({ error: "payload_too_large" }, 413);
+  const bytes = await c.req.arrayBuffer();
+  if (bytes.byteLength > MAX_BODY_BYTES) return c.json({ error: "payload_too_large" }, 413);
+  const input = parseOrder(JSON.parse(new TextDecoder().decode(bytes)));
+
+  if (!(await turnstileOk(c.env, input.turnstileToken, c.req.header("cf-connecting-ip")))) return c.json({ error: "turnstile_failed" }, 403);
+
+  const db = c.env.DB;
+  const [methods, rates, options, hours, store] = await Promise.all([
+    getSetting<ManualMethod[]>(db, "payments.manual", []),
+    getSetting<ShippingRate[]>(db, "shipping.rates", []),
+    getSetting<CheckoutOptions>(db, "checkout.options", DEFAULT_OPTIONS),
+    getSetting<Hours | null>(db, "hours", null),
+    getSetting<{ currency?: string }>(db, "store", {}),
+  ]);
+  const method = methods.find((m) => m.id === input.methodId && m.enabled);
+  if (!method) fail("unknown payment method");
+
+  const ids = [...input.lines.keys()];
+  const { results } = await db
+    .prepare(
+      `SELECT v.id, v.price_cents, v.stock, v.options, p.name, p.kind, p.status, p.vat_rate_bp, p.min_age
+       FROM variants v JOIN products p ON p.id = v.product_id WHERE v.id IN (${ids.map(() => "?").join(",")})`,
+    )
+    .bind(...ids)
+    .all<Product>();
+  const byId = new Map(results.map((p) => [p.id, p]));
+  const missing = ids.filter((id) => {
+    const p = byId.get(id);
+    return !p || p.status !== "active" || p.kind !== "simple";
+  });
+  if (missing.length) return c.json({ error: "unavailable", variant_ids: missing }, 409);
+
+  const lines = ids.map((id) => ({ id, qty: input.lines.get(id)!, p: byId.get(id)! }));
+  if (lines.some((l) => l.p.min_age !== null) && !input.ageConfirmed) fail("age_confirmation_required");
+  const subtotal = lines.reduce((sum, l) => sum + l.p.price_cents * l.qty, 0);
+  const rate = selectShippingRate(rates, input.rateId, input.address.country, subtotal);
+  if (!rate) fail("shipping rate not available for this address or order");
+  const shipping = shippingCents(rate, subtotal);
+  const total = subtotal + shipping + method.surcharge_cents;
+  const currency = store.currency ?? "EUR";
+  const token = publicToken();
+
+  const orderStmt = db
+    .prepare(
+      `INSERT INTO orders (number, status, payment_method, stock_reserved, customer_name, email, phone, shipping, expires_at,
+         subtotal_cents, shipping_cents, surcharge_cents, total_cents, currency, after_hours, public_token, created_at)
+       VALUES ((SELECT 'Z-' || printf('%06d', COALESCE(MAX(CAST(SUBSTR(number, 3) AS INTEGER)), 0) + 1) FROM orders),
+         'awaiting_payment', ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      method.id, input.customer.name, input.customer.email, input.customer.phone, JSON.stringify(input.address),
+      Date.now() + options.expiry_days * 864e5, subtotal, shipping, method.surcharge_cents, total, currency,
+      Number(isAfterHours(hours)), token, Date.now(),
+    );
+  const reserve = lines.map((l) =>
+    db.prepare("UPDATE variants SET stock = stock - ? WHERE id = ? AND (stock IS NULL OR stock >= ?)").bind(l.qty, l.id, l.qty),
+  );
+  const itemStmts = lines.map((l) =>
+    db
+      .prepare(
+        `INSERT INTO order_items (order_id, variant_id, name, options, unit_price_cents, vat_rate_bp, quantity)
+         VALUES ((SELECT id FROM orders WHERE public_token = ?), ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(token, l.id, l.p.name, l.p.options, l.p.price_cents, l.p.vat_rate_bp, l.qty),
+  );
+  const [created, ...rest] = await db.batch([
+    orderStmt,
+    ...reserve,
+    ...itemStmts,
+    db.prepare("SELECT number FROM orders WHERE public_token = ?").bind(token),
+  ]);
+  const orderId = created.meta.last_row_id;
+
+  const failed = lines.filter((_, i) => rest[i].meta.changes === 0);
+  if (failed.length) {
+    await db.batch([
+      ...lines.filter((_, i) => rest[i].meta.changes === 1).map((l) => db.prepare("UPDATE variants SET stock = stock + ? WHERE id = ?").bind(l.qty, l.id)),
+      db.prepare("DELETE FROM order_items WHERE order_id = ?").bind(orderId),
+      db.prepare("DELETE FROM orders WHERE id = ?").bind(orderId),
+    ]);
+    return c.json({ error: "out_of_stock", variant_ids: failed.map((l) => l.id) }, 409);
+  }
+
+  const number = (rest.at(-1)!.results[0] as { number: string }).number;
+  await emitOrderEvent(c.env, c.executionCtx, "order.awaiting_payment", orderId);
+  return c.json(
+    {
+      number,
+      public_token: token,
+      total_cents: total,
+      instructions_html: renderInstructions(method.instructions_md, { number, total: money(total, currency) }),
+    },
+    201,
+  );
 });
 
 export default checkout;
