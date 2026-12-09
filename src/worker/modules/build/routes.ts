@@ -89,7 +89,7 @@ build.get("/export/images/:id/:kind", buildToken, async (c) => {
     const object = await c.env.IMAGES.get(`images/${id}/${kind}`);
     return object ? new Response(object.body, { headers }) : c.notFound();
   }
-  return file.bytes ? new Response(file.bytes, { headers }) : c.notFound();
+  return file.bytes ? new Response(new Uint8Array(file.bytes), { headers }) : c.notFound();
 });
 
 build.post("/theme-schema", buildToken, BODY_LIMIT, async (c) => {
