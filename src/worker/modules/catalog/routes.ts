@@ -26,8 +26,6 @@ catalog.get("/storage", (c) => c.json({ driver: storageFor(c.env).driver }));
 
 catalog.get("/product-fields", async (c) => c.json((await productFieldSchema(c.env.DB)) ?? []));
 
-// Categories
-
 catalog.get("/categories", async (c) => {
   const { results } = await c.env.DB.prepare(`SELECT ${CATEGORY_COLUMNS} FROM categories ORDER BY position, id`).all();
   return c.json(results);
@@ -87,8 +85,6 @@ catalog.delete("/categories/:id{[0-9]+}", async (c) => {
   return deleted.meta.changes ? c.json({ id }) : c.json({ error: "not found" }, 404);
 });
 
-// Products
-
 catalog.get("/products", async (c) => c.json(await listProducts(c.env.DB)));
 
 catalog.post("/products", async (c) => {
@@ -116,8 +112,6 @@ catalog.delete("/products/:id{[0-9]+}", async (c) => {
   if (!result.meta.changes) return c.json({ error: "not found" }, 404);
   return c.json(await readProduct(c.env.DB, id));
 });
-
-// Images
 
 async function imageFields(db: D1Database, productId: number | null, body: unknown) {
   if (!isObject(body)) fail("body must be an object");
@@ -165,17 +159,19 @@ catalog.delete("/images/:id{[0-9]+}", async (c) => {
 catalog.put("/images/:id{[0-9]+}/files/:kind{original|w480|w960|w1600}", async (c) => {
   const id = Number(c.req.param("id"));
   const kind = c.req.param("kind");
+  if (!(await c.env.DB.prepare("SELECT 1 FROM images WHERE id = ?").bind(id).first())) return c.json({ error: "not found" }, 404);
   const storage = storageFor(c.env);
   if (kind === "original" && storage.driver !== "r2") fail("the original is only stored with R2");
   const width = int(Number(c.req.query("width")), "width", 1, 10000);
   const height = int(Number(c.req.query("height")), "height", 1, 10000);
   const mime = (c.req.header("content-type") ?? "").split(";")[0].trim();
   if (!(IMAGE_MIME[kind] ?? ["image/webp"]).includes(mime)) return c.json({ error: "unsupported media type" }, 415);
-  if (Number(c.req.header("content-length")) > storage.maxBytes) return c.json({ error: "file too large" }, 413);
+  const declared = c.req.header("content-length");
+  if (declared === undefined) return c.json({ error: "content-length required" }, 411);
+  if (Number(declared) > storage.maxBytes) return c.json({ error: "file too large" }, 413);
   const bytes = await c.req.arrayBuffer();
   if (bytes.byteLength > storage.maxBytes) return c.json({ error: "file too large" }, 413);
   if (sniffMime(new Uint8Array(bytes)) !== mime) return c.json({ error: "file content does not match its type" }, 415);
-  if (!(await c.env.DB.prepare("SELECT 1 FROM images WHERE id = ?").bind(id).first())) return c.json({ error: "not found" }, 404);
   const meta: FileMeta = {
     mime,
     width,

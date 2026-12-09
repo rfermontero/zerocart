@@ -27,11 +27,14 @@ const call = (method: string, path: string, body?: unknown, e: Env = env, header
 const json = async <T = any>(res: Response): Promise<T> => (await res.json()) as T;
 
 const upload = (kind: string, bytes: Uint8Array, query = "width=100&height=50", type = "image/webp", e: Env = env) =>
-  call("PUT", `/images/${imageId}/files/${kind}?${query}`, bytes, e, { "content-type": type });
+  call("PUT", `/images/${imageId}/files/${kind}?${query}`, bytes, e, { "content-type": type, "content-length": String(bytes.byteLength) });
 
 let imageId: number;
 
 beforeEach(async () => {
+  // R2 is not cleared by the DB reset in test/setup.ts, and image ids get reused
+  const stale = await env.IMAGES!.list();
+  if (stale.objects.length) await env.IMAGES!.delete(stale.objects.map((o) => o.key));
   await env.DB.prepare("INSERT INTO admins (email, created_at) VALUES (?, ?)").bind("owner@example.com", Date.now()).run();
   cookie = `${SESSION_COOKIE}=${await createSession(env.DB, "owner@example.com")}`;
   const res = await call("POST", "/products", JSON.stringify({
@@ -116,6 +119,40 @@ describe("R2 driver (IMAGES binding)", () => {
 });
 
 describe("file validation", () => {
+  it("requires a Content-Length header with 411", async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(webp());
+        controller.close();
+      },
+    });
+    const res = await catalog.request(
+      `/images/${imageId}/files/w480?width=10&height=10`,
+      { method: "PUT", headers: { cookie, "content-type": "image/webp" }, body, duplex: "half" } as RequestInit,
+      env,
+    );
+    expect(res.status).toBe(411);
+  });
+
+  it("rejects a declared size over the driver limit with 413 before reading the body", async () => {
+    const res = await catalog.request(
+      `/images/${imageId}/files/w480?width=10&height=10`,
+      { method: "PUT", headers: { cookie, "content-type": "image/webp", "content-length": String(MB + 1) }, body: webp() },
+      d1Env,
+    );
+    expect(res.status).toBe(413);
+  });
+
+  it("checks the image exists before anything else", async () => {
+    expect((await upload("w480", png(), "width=10&height=10", "image/png")).status).toBe(415);
+    const res = await catalog.request(
+      "/images/999/files/w480?width=10&height=10",
+      { method: "PUT", headers: { cookie, "content-type": "image/png" }, body: png() },
+      env,
+    );
+    expect(res.status).toBe(404);
+  });
+
   it("requires width and height as positive integers up to 10000", async () => {
     expect((await upload("w480", webp(), "height=10")).status).toBe(422);
     expect((await upload("w480", webp(), "width=0&height=10")).status).toBe(422);
