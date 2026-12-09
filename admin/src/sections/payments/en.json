@@ -1,3 +1,22 @@
 {
-  "payments.placeholder": "Coming soon."
+  "payments.title": "Payments",
+  "payments.methods": "Manual payment methods",
+  "payments.shipping": "Shipping rates",
+  "payments.options": "Checkout options",
+  "payments.id": "ID",
+  "payments.name": "Name",
+  "payments.surcharge": "Surcharge (cents)",
+  "payments.enabled": "Enabled",
+  "payments.variables": "Markdown. Variables: {{ order.number }}, {{ order.total }}.",
+  "payments.countries": "Countries (ISO codes, comma separated)",
+  "payments.min": "Min subtotal (cents)",
+  "payments.max": "Max subtotal (cents)",
+  "payments.price": "Price (cents)",
+  "payments.freeOver": "Free over (cents)",
+  "payments.expiryDays": "Unpaid orders expire after (days)",
+  "payments.termsSlug": "Terms page slug",
+  "payments.add": "Add",
+  "payments.remove": "Remove",
+  "payments.save": "Save",
+  "payments.saved": "Saved."
 }

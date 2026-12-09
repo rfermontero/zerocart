@@ -28,8 +28,8 @@ app.route("/api/invoices", invoices);
 
 export default {
   fetch: app.fetch,
-  scheduled: async (_controller, env) => {
-    await Promise.all([runOrderCron(env), purgeExpiredSessions(env.DB)]);
+  scheduled: async (_controller, env, ctx) => {
+    await Promise.all([runOrderCron(env, ctx), purgeExpiredSessions(env.DB)]);
   },
   queue: (batch, env) => handleRuleQueue(batch, env),
 } satisfies ExportedHandler<Env>;

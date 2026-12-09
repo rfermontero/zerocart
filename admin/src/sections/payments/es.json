@@ -1,3 +1,22 @@
 {
-  "payments.placeholder": "Próximamente."
+  "payments.title": "Pagos",
+  "payments.methods": "Métodos de pago manuales",
+  "payments.shipping": "Tarifas de envío",
+  "payments.options": "Opciones de compra",
+  "payments.id": "ID",
+  "payments.name": "Nombre",
+  "payments.surcharge": "Recargo (céntimos)",
+  "payments.enabled": "Activo",
+  "payments.variables": "Markdown. Variables: {{ order.number }}, {{ order.total }}.",
+  "payments.countries": "Países (códigos ISO, separados por comas)",
+  "payments.min": "Subtotal mínimo (céntimos)",
+  "payments.max": "Subtotal máximo (céntimos)",
+  "payments.price": "Precio (céntimos)",
+  "payments.freeOver": "Gratis desde (céntimos)",
+  "payments.expiryDays": "Pedidos sin pagar caducan tras (días)",
+  "payments.termsSlug": "Slug de la página de condiciones",
+  "payments.add": "Añadir",
+  "payments.remove": "Quitar",
+  "payments.save": "Guardar",
+  "payments.saved": "Guardado."
 }

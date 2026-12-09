@@ -1,0 +1,145 @@
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { adminCookie, call, json, makeOrder, ORIGIN, seedShop } from "../checkout/fixtures";
+import { setSetting } from "../../lib/settings";
+
+let cookie: string;
+beforeEach(async () => {
+  await seedShop();
+  cookie = await adminCookie();
+});
+
+const admin = (path: string, init: RequestInit = {}) =>
+  call(path, { ...init, headers: { ...(init.headers as Record<string, string>), origin: ORIGIN, cookie } });
+const stock = async (id: number) => (await env.DB.prepare("SELECT stock FROM variants WHERE id = ?").bind(id).first<{ stock: number | null }>())!.stock;
+const status = async (id: number) => (await env.DB.prepare("SELECT status FROM orders WHERE id = ?").bind(id).first<{ status: string }>())!.status;
+
+describe("orders admin API auth", () => {
+  it("requires an admin session", async () => {
+    expect((await call("/api/orders")).status).toBe(401);
+    expect((await call("/api/orders/1")).status).toBe(401);
+    expect((await call("/api/orders/1/mark-paid", { method: "POST", headers: { origin: ORIGIN } })).status).toBe(401);
+    expect((await call("/api/orders/1/cancel", { method: "POST", headers: { origin: ORIGIN } })).status).toBe(401);
+  });
+});
+
+describe("GET /api/orders", () => {
+  it("lists newest first with pagination and a total", async () => {
+    await makeOrder({});
+    await makeOrder({});
+    await makeOrder({});
+    const body = (await (await admin("/api/orders?limit=2&page=2")).json()) as { orders: { id: number }[]; total: number };
+    expect(body.total).toBe(3);
+    expect(body.orders.map((o) => o.id)).toEqual([1]);
+  });
+
+  it("filters by status", async () => {
+    await makeOrder({ status: "paid" });
+    await makeOrder({ status: "awaiting_payment" });
+    const body = (await (await admin("/api/orders?status=paid")).json()) as { orders: { status: string }[] };
+    expect(body.orders.map((o) => o.status)).toEqual(["paid"]);
+  });
+
+  it.each(["?status=bogus", "?page=0", "?limit=101", "?page=abc"])("rejects %s", async (q) => {
+    expect((await admin(`/api/orders${q}`)).status).toBe(400);
+  });
+});
+
+describe("GET /api/orders/:id", () => {
+  it("returns items and the customer and address", async () => {
+    const o = await makeOrder({ lines: [{ variantId: 1, qty: 2 }] });
+    const body = (await (await admin(`/api/orders/${o.id}`)).json()) as { order: Record<string, unknown>; items: unknown[] };
+    expect(body.order).toMatchObject({ number: o.number, email: "ana@example.com", customer_name: "Ana" });
+    expect(body.order.shipping).toEqual({ line1: "Calle 1", country: "ES" });
+    expect(body.items).toEqual([expect.objectContaining({ name: "Tee", quantity: 2, unit_price_cents: 1000 })]);
+  });
+
+  it("returns 404 for an unknown order", async () => {
+    expect((await admin("/api/orders/999")).status).toBe(404);
+  });
+});
+
+describe("transitions", () => {
+  it("mark-paid moves awaiting_payment to paid once", async () => {
+    const o = await makeOrder({});
+    expect((await admin(`/api/orders/${o.id}/mark-paid`, { method: "POST" })).status).toBe(200);
+    expect(await status(o.id)).toBe("paid");
+    const again = await admin(`/api/orders/${o.id}/mark-paid`, { method: "POST" });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: "invalid_transition", status: "paid" });
+  });
+
+  it("mark-paid rejects an unknown order with 404", async () => {
+    expect((await admin("/api/orders/999/mark-paid", { method: "POST" })).status).toBe(404);
+  });
+
+  it("mark-shipped needs paid and stores tracking", async () => {
+    const o = await makeOrder({ status: "awaiting_payment" });
+    expect((await admin(`/api/orders/${o.id}/mark-shipped`, json("POST", { tracking: "X1" }, cookie))).status).toBe(409);
+    await admin(`/api/orders/${o.id}/mark-paid`, { method: "POST" });
+    expect((await admin(`/api/orders/${o.id}/mark-shipped`, json("POST", { tracking: "X1" }, cookie))).status).toBe(200);
+    expect(await env.DB.prepare("SELECT status, tracking FROM orders WHERE id = ?").bind(o.id).first()).toEqual({ status: "shipped", tracking: "X1" });
+  });
+
+  it("mark-shipped rejects an overlong tracking code", async () => {
+    const o = await makeOrder({ status: "paid" });
+    expect((await admin(`/api/orders/${o.id}/mark-shipped`, json("POST", { tracking: "x".repeat(101) }, cookie))).status).toBe(400);
+  });
+
+  it("cancel restores reserved stock from awaiting_payment and from paid", async () => {
+    await env.DB.prepare("UPDATE variants SET stock = 3 WHERE id = 1").run();
+    const a = await makeOrder({ status: "awaiting_payment", lines: [{ variantId: 1, qty: 2 }] });
+    expect((await admin(`/api/orders/${a.id}/cancel`, { method: "POST" })).status).toBe(200);
+    expect(await status(a.id)).toBe("cancelled");
+    expect(await stock(1)).toBe(5);
+
+    const p = await makeOrder({ status: "paid", lines: [{ variantId: 1, qty: 1 }] });
+    expect((await admin(`/api/orders/${p.id}/cancel`, { method: "POST" })).status).toBe(200);
+    expect(await stock(1)).toBe(6);
+  });
+
+  it("cancel does not restore stock for an order that never reserved it", async () => {
+    const o = await makeOrder({ reserved: false, lines: [{ variantId: 1, qty: 2 }] });
+    await admin(`/api/orders/${o.id}/cancel`, { method: "POST" });
+    expect(await stock(1)).toBe(5);
+  });
+
+  it("cancel refuses a shipped order and leaves stock alone", async () => {
+    const o = await makeOrder({ status: "shipped", lines: [{ variantId: 1, qty: 2 }] });
+    const res = await admin(`/api/orders/${o.id}/cancel`, { method: "POST" });
+    expect(res.status).toBe(409);
+    expect(await stock(1)).toBe(5);
+  });
+
+  it("cancel does not restore twice when called again", async () => {
+    await env.DB.prepare("UPDATE variants SET stock = 3 WHERE id = 1").run();
+    const o = await makeOrder({ lines: [{ variantId: 1, qty: 2 }] });
+    await admin(`/api/orders/${o.id}/cancel`, { method: "POST" });
+    await admin(`/api/orders/${o.id}/cancel`, { method: "POST" });
+    expect(await stock(1)).toBe(5);
+  });
+});
+
+describe("GET /api/checkout/orders/:token (public summary)", () => {
+  it("shows number, status, items and totals but no customer data", async () => {
+    await setSetting(env.DB, "payments.manual", [
+      { id: "transfer", name: "Bank", instructions_md: "Pay {{ order.total }} ref {{ order.number }}", surcharge_cents: 0, enabled: true },
+    ]);
+    const o = await makeOrder({ lines: [{ variantId: 1, qty: 1 }] });
+    const text = await (await call(`/api/checkout/orders/${o.token}`)).text();
+    const body = JSON.parse(text) as Record<string, unknown>;
+    expect(body).toMatchObject({ number: o.number, status: "awaiting_payment", total_cents: 1000, currency: "EUR" });
+    expect(body.instructions_html).toBe(`<p>Pay 10.00 EUR ref ${o.number}</p>`);
+    for (const pii of ["ana@example.com", "+34600000000", "Calle 1", "Ana"]) expect(text).not.toContain(pii);
+  });
+
+  it("returns no instructions once the order is paid", async () => {
+    const o = await makeOrder({ status: "paid" });
+    expect(((await (await call(`/api/checkout/orders/${o.token}`)).json()) as { instructions_html: unknown }).instructions_html).toBeNull();
+  });
+
+  it("returns 404 for an unknown or malformed token", async () => {
+    expect((await call("/api/checkout/orders/unknown")).status).toBe(404);
+    expect((await call(`/api/checkout/orders/${"a".repeat(32)}`)).status).toBe(404);
+  });
+});
