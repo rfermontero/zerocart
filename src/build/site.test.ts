@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildSite } from "./site";
+import { buildSite, inlineScripts } from "./site";
 
 const fixture = (...parts: string[]) => join(import.meta.dirname, "../../test/fixtures", ...parts);
 let dir: string;
@@ -167,5 +167,11 @@ describe("json_script", () => {
     const html = await readFile(join(out, "products", "trampa", "index.html"), "utf8");
     expect(html).toContain('"description":"\\u003cscript\\u003ealert(2)\\u003c/script\\u003e"');
     expect(html).not.toContain("alert(2)</script>");
+  });
+});
+
+describe("inlineScripts", () => {
+  it("hashes inline scripts, including ones with a data-src attribute, and skips external ones", () => {
+    expect(inlineScripts('<script data-src="a.js">x</script><script src="a.js"></script><script type="module">y</script>')).toEqual(["x", "y"]);
   });
 });

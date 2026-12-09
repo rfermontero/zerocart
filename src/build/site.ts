@@ -43,7 +43,7 @@ const INLINE_SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 
 // Every inline script needs a hash in the page's CSP; data blocks get one too, which is harmless.
 export function inlineScripts(html: string): string[] {
-  return [...html.matchAll(INLINE_SCRIPT)].filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs)).map(([, , body]) => body);
+  return [...html.matchAll(INLINE_SCRIPT)].filter(([, attrs]) => !/(^|\s)src\s*=/i.test(attrs)).map(([, , body]) => body);
 }
 
 export function contentSecurityPolicy(scripts: string[]): string {
