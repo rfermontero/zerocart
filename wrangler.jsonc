@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zerocart",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-08-22",
+  // Runs before `wrangler dev` and `wrangler deploy`, so dist/site exists for the assets binding.
+  "build": {
+    "command": "npm run build:admin",
+  },
+  "assets": {
+    "directory": "./dist/site",
+    "binding": "ASSETS",
+    // Only the API reaches the Worker; storefront and admin pages are served as static files.
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zerocart",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "triggers": {
+    "crons": ["0 3 * * *"],
+  },
+  // Enabled by milestones that need them:
+  // "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "zerocart-images" }],
+  // "queues": {
+  //   "producers": [{ "binding": "ACTIONS", "queue": "zerocart-actions" }],
+  //   "consumers": [{ "queue": "zerocart-actions" }],
+  // },
+}

@@ -1,0 +1,46 @@
+{
+  "name": "zerocart",
+  "version": "0.1.0",
+  "description": "E-commerce framework for Cloudflare's free plan: Workers, D1, Static Assets and Stripe Checkout.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rfermontero/zerocart.git"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "build:admin": "node scripts/build-admin.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p admin/tsconfig.json",
+    "test": "vitest run",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ZC_SECRET_KEY": {
+        "description": "32-byte master key, base64. Encrypts secrets stored in D1 (Stripe keys). Generate with `openssl rand -base64 32`."
+      },
+      "GOOGLE_CLIENT_ID": {
+        "description": "OAuth client ID for admin sign-in. Create it in Google Cloud Console → APIs & Services → Credentials."
+      },
+      "GOOGLE_CLIENT_SECRET": {
+        "description": "OAuth client secret for admin sign-in (same Google OAuth client as above)."
+      },
+      "ADMIN_EMAILS": {
+        "description": "Comma-separated emails allowed to sign in to the admin, e.g. you@example.com."
+      }
+    }
+  },
+  "dependencies": {
+    "hono": "^5.0.0",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.172.1"
+  }
+}
