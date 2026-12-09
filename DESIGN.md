@@ -22,14 +22,32 @@ Audience: developers first; non-technical merchants as the final operator.
 | Workers Builds | 3,000 build min/month, Deploy Hooks | "Publish" = trigger a build |
 | R2 | 10 GB, 1M writes + 10M reads/month, free egress; **needs a card on file** | Default image store when enabled; D1 fallback |
 | Access | needs a card; path rules need a custom domain | Not used; own OIDC instead |
+| Turnstile | free | Bot protection on the own checkout form |
+| Cron Triggers | free (10 ms CPU per run) | Daily expiry of unpaid manual orders |
 | Queues | 10k ops/day (~3 per message), 24 h retention, `delaySeconds` | Retries and delayed order actions |
 | Email (`send_email`) | free, **verified destination addresses only**, sender domain must be on Cloudflare | Merchant notifications; customer email needs Resend (3k/month, 100/day) or Workers Paid |
 
 ## Decisions
 
 - **One install = one store.** One Worker + one D1 database. No multi-tenancy.
-- **Payments: Stripe Checkout (hosted).** Worker creates the session with `price_data` built from D1
-  (server-side price + stock check) and verifies the webhook signature (SubtleCrypto). PCI SAQ A.
+- **Payments:** two families the store can enable independently (Stripe only, manual only, or both;
+  the customer picks one in the checkout).
+  - **Stripe Checkout (hosted).** Worker creates the session with `price_data` built from D1
+    (server-side price + stock check) and inline `shipping_rate_data`, and verifies the webhook
+    signature (SubtleCrypto). PCI SAQ A.
+  - **Manual methods** (bank transfer, Bizum, cash on delivery, pick-up…): list defined in the admin,
+    each with a name, Markdown instructions with variables (`{{ order.number }}`, `{{ order.total }}`)
+    and an optional surcharge. The order is created as `awaiting_payment` and **reserves stock**; the
+    customer sees the instructions on the confirmation page (and by email if a customer email transport
+    is configured); the event `order.awaiting_payment` notifies the manager through the order rules.
+    The manager clicks **"Mark as paid"** → invoice issued → `order.paid`. Unpaid orders auto-cancel
+    after N days (default 3) via a daily Cron Trigger, releasing stock.
+- **Own checkout form** (before Stripe or for manual payment): name, email, phone, address, payment
+  method, terms acceptance and the age checkbox when needed. Protected by **Cloudflare Turnstile**
+  plus per-IP rate limiting, so bots cannot create fake orders that lock stock. With Stripe the form
+  only asks for the payment method and Stripe collects the address.
+- **Shipping rates live in Zerocart** (by zone and weight or order value, free shipping over X), used by
+  both payment families; passed to Stripe inline.
 - **Catalog lives in D1**, managed from the built-in admin. Stripe holds no catalog.
 - **Rendering: static + rebuild on publish.** Admin "Publish" calls the Workers Builds **Deploy Hook**;
   the build reads D1, renders Liquid, exports images and deploys static assets. No API token with
@@ -94,10 +112,14 @@ Audience: developers first; non-technical merchants as the final operator.
 - **Distribution:** `zerocart` (this repo, public, npm package) + one private repo per store containing
   its theme, config and extensions.
 
-- **Stripe setup:** the Deploy button prompts for `STRIPE_SECRET_KEY` (a restricted key is recommended).
-  On first admin login the Worker creates its own Stripe webhook endpoint and stores the `whsec_`
-  in D1 (a Worker cannot write its own secrets at runtime). No manual Stripe dashboard setup.
-- **Order automation:** rules configured in the admin: **event** (`order.paid`, `order.needs_review`,
+- **Stripe configuration in the admin ("Payments"):** test and live keys with a mode switch, "test
+  connection", enable/disable, allowed shipping countries, collect phone, promo codes on/off,
+  statement descriptor. Checkout branding and payment-method choice stay in the Stripe dashboard
+  (linked from the admin). Keys are stored **encrypted in D1** (AES-GCM) under a master key
+  `ZC_SECRET_KEY` generated at install as a Worker secret; the admin only ever shows `sk_live_…4f2a`.
+  A restricted key is recommended. On saving the keys the Worker creates its own Stripe webhook
+  endpoint and stores the `whsec_` encrypted the same way. No manual webhook setup.
+- **Order automation:** rules configured in the admin: **event** (`order.awaiting_payment`, `order.paid`, `order.needs_review`,
   `order.shipped`, `order.cancelled`, `order.refunded`) → **actions**:
   - email to one or more recipient addresses (e.g. an orders inbox) with the summary and an admin link;
   - HMAC-signed **webhook** to any URL (ERP, n8n, Zapier, Sheets…);
@@ -148,7 +170,8 @@ Audience: developers first; non-technical merchants as the final operator.
 Money is integer minor units (cents); VAT rates are basis points (`2100` = 21 %).
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);           -- JSON: store info, theme settings, routes, menus, image driver, webhook secret, invoice series
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);           -- JSON: store info, theme settings, routes, menus, image driver,
+                                                                              -- shipping rates, payment methods, invoice series; secrets AES-GCM encrypted
 CREATE TABLE admins   (email TEXT PRIMARY KEY, created_at INTEGER NOT NULL);  -- allowlist
 CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL REFERENCES admins(email) ON DELETE CASCADE,
                        created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL); -- SHA-256 of the cookie token
@@ -193,9 +216,13 @@ CREATE TABLE redirects  (from_path TEXT PRIMARY KEY, to_path TEXT NOT NULL,
                          source TEXT NOT NULL CHECK (source IN ('auto','manual')), created_at INTEGER NOT NULL);
 
 CREATE TABLE orders     (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE,
-                         stripe_session_id TEXT NOT NULL UNIQUE, stripe_payment_intent TEXT,
-                         status TEXT NOT NULL CHECK (status IN ('pending','paid','shipped','cancelled','refunded','needs_review')),
-                         email TEXT, shipping TEXT,                                  -- JSON snapshot from Stripe
+                         stripe_session_id TEXT UNIQUE,                               -- NULL for manual payments stripe_payment_intent TEXT,
+                         status TEXT NOT NULL CHECK (status IN ('pending','awaiting_payment','paid','shipped','cancelled','refunded','needs_review')),
+                         payment_method TEXT NOT NULL,                               -- 'stripe' | manual method id
+                         stock_reserved INTEGER NOT NULL DEFAULT 0,                  -- 1 once stock has been decremented
+                         email TEXT, customer_name TEXT, phone TEXT,
+                         shipping TEXT,                                              -- JSON address snapshot (own form or Stripe)
+                         expires_at INTEGER,                                         -- manual orders: auto-cancel time
                          subtotal_cents INTEGER NOT NULL, shipping_cents INTEGER NOT NULL DEFAULT 0,
                          total_cents INTEGER NOT NULL, currency TEXT NOT NULL, tracking TEXT,
                          after_hours INTEGER NOT NULL DEFAULT 0,
@@ -221,8 +248,10 @@ CREATE TABLE action_runs (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFE
                           created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 ```
 
-Order flow: `POST /api/checkout` re-reads prices/stock from D1, inserts a `pending` order and creates
-the Checkout Session (30 min expiry). The `checkout.session.completed` webhook (signature verified,
+Order flow: `POST /api/checkout` (Turnstile-verified) re-reads prices/stock from D1. **Manual method:**
+inserts an `awaiting_payment` order, decrements stock at once (`stock_reserved = 1`) and returns the
+instructions; "Mark as paid" issues the invoice; expiry or cancel restores stock. **Stripe:** inserts a
+`pending` order and creates the Checkout Session (30 min expiry). The `checkout.session.completed` webhook (signature verified,
 deduplicated via `stripe_events`) decrements stock (bundles: their own stock and every component) with
 `UPDATE ... SET stock = stock - ? WHERE stock >= ?`;
 if any line cannot be fulfilled the order becomes `needs_review` for a manual refund. Otherwise it
@@ -230,5 +259,6 @@ becomes `paid` and gets the next invoice number in the same `batch()`.
 
 ## Open questions
 
+- Verify that `send_email` works with Email Routing enabled only on a subdomain.
 - Email Routing on a domain that already has another mail provider's MX: document using a subdomain
   (e.g. `orders.example.com`) for the sender so existing mail keeps working.
