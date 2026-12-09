@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../../api";
 import { t } from "../../i18n";
+import StripeSettings from "./stripe";
 
 type Method = { id: string; name: string; instructions_md: string; surcharge_cents: number; enabled: boolean };
 type Rate = {
@@ -39,6 +40,7 @@ export default function Section() {
   return (
     <div>
       <h2>{t("payments.title")}</h2>
+      <StripeSettings />
       {message && <p role="status">{message}</p>}
 
       <h3>{t("payments.methods")}</h3>
