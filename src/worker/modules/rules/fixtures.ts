@@ -1,7 +1,8 @@
+let orders = 0;
 export async function insertOrder(db: D1Database): Promise<number> {
   const { meta } = await db
     .prepare(
-      "INSERT INTO orders (number, status, payment_method, email, customer_name, subtotal_cents, shipping_cents, total_cents, currency, created_at) VALUES ('ZC-0001', 'paid', 'stripe', 'buyer@example.com', 'Ana', 1000, 0, 1000, 'EUR', 1)",
+      "INSERT INTO orders (number, status, payment_method, email, customer_name, subtotal_cents, shipping_cents, total_cents, currency, created_at) VALUES ('ZC-" + String(++orders).padStart(4, "0") + "', 'paid', 'stripe', 'buyer@example.com', 'Ana', 1000, 0, 1000, 'EUR', 1)",
     )
     .run();
   await db
