@@ -49,8 +49,8 @@ export async function stripeSecretKey(env: Env): Promise<string | null> {
 
 export function parseStripeInput(input: unknown) {
   const o = (input ?? {}) as Record<string, unknown>;
-  const mode = o.mode;
-  if (mode !== "test" && mode !== "live") fail("mode must be test or live");
+  if (o.mode !== "test" && o.mode !== "live") fail("mode must be test or live");
+  const mode: StripeSettings["mode"] = o.mode;
   const countries = array(o.allowed_countries, 250, "allowed_countries").map((c) => {
     if (typeof c !== "string" || !/^[A-Z]{2}$/.test(c)) fail("allowed_countries must be ISO 3166-1 alpha-2 codes");
     return c;

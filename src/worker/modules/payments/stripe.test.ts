@@ -98,9 +98,9 @@ describe("stripeRequest", () => {
   it("throws a StripeError carrying Stripe's message", async () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValue(Response.json({ error: { message: "Invalid API Key provided" } }, { status: 401 }));
-    const err = await stripeRequest("sk_test_bad", "GET", "/balance").catch((e) => e);
+    const err: unknown = await stripeRequest("sk_test_bad", "GET", "/balance").catch((e) => e);
     expect(err).toBeInstanceOf(StripeError);
-    expect(err.message).toBe("Invalid API Key provided");
+    expect((err as Error).message).toBe("Invalid API Key provided");
   });
 
   it("throws a StripeError with the status when the body is not JSON", async () => {
