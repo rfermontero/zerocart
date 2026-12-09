@@ -28,8 +28,8 @@ describe("theme assets", () => {
   it("bundles entry points with content-hashed names that the pages reference", async () => {
     await build();
     const html = await indexHtml();
-    const css = html.match(/\/assets\/app\.([0-9a-f]{8})\.css/)?.[0];
-    const js = html.match(/\/assets\/app\.([0-9a-f]{8})\.js/)?.[0];
+    const css = html.match(/\/assets\/app\.[A-Z0-9]{8}\.css/)?.[0];
+    const js = html.match(/\/assets\/app\.[A-Z0-9]{8}\.js/)?.[0];
     expect(css && existsSync(join(out, css))).toBe(true);
     expect(js && existsSync(join(out, js))).toBe(true);
     expect(await readFile(join(out, js!), "utf8")).toContain("classList");
@@ -37,10 +37,10 @@ describe("theme assets", () => {
 
   it("names change when the content changes", async () => {
     await build();
-    const first = (await indexHtml()).match(/app\.[0-9a-f]{8}\.css/)?.[0];
+    const first = (await indexHtml()).match(/app\.[A-Z0-9]{8}\.css/)?.[0];
     await writeFile(join(theme, "assets", "app.css"), "body { color: #222; }\n");
     await build();
-    const second = (await indexHtml()).match(/app\.[0-9a-f]{8}\.css/)?.[0];
+    const second = (await indexHtml()).match(/app\.[A-Z0-9]{8}\.css/)?.[0];
     expect(second).toBeDefined();
     expect(second).not.toBe(first);
   });
