@@ -23,9 +23,9 @@ const order: OrderView = {
 };
 
 const withEnv = (overrides: Partial<Env>): Env => ({ ...env, ...overrides });
-const sentMail = (): { from: string; to: string[]; subject: string; text: string; html?: string } =>
-  send.mock.calls[0][0];
-const send = vi.fn(async () => ({ messageId: "m" }));
+type SentMail = { from: string; to: string[]; subject: string; text: string; html?: string };
+const send = vi.fn(async (_mail: SentMail) => ({ messageId: "m" }));
+const sentMail = (): SentMail => send.mock.calls[0][0];
 const emailBinding = { send } as unknown as Env["EMAIL"];
 
 beforeEach(async () => {
