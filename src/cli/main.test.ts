@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,32 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await rm(dir, { recursive: true, force: true });
+});
+
+const root = join(import.meta.dirname, "../..");
+
+describe("zerocart new-theme", () => {
+  it("copies the default theme into a new folder", async () => {
+    const target = join(dir, "my-theme", "nested");
+    expect(await main(["new-theme", target], {}, root)).toBe(0);
+    expect(JSON.parse(await readFile(join(target, "theme.json"), "utf8")).name).toBe("default");
+    expect(await readFile(join(target, "templates", "layout.liquid"), "utf8")).toContain("<html");
+  });
+
+  it("copies into an existing empty folder", async () => {
+    expect(await main(["new-theme", dir], {}, root)).toBe(0);
+    expect(await readFile(join(dir, "theme.json"), "utf8")).toContain('"settings"');
+  });
+
+  it("refuses a folder that is not empty and leaves it untouched", async () => {
+    await writeFile(join(dir, "keep.txt"), "mine");
+    expect(await main(["new-theme", dir], {}, root)).toBe(1);
+    expect(await readdir(dir)).toEqual(["keep.txt"]);
+  });
+
+  it("needs a folder", async () => {
+    expect(await main(["new-theme"], {}, root)).toBe(1);
+  });
 });
 
 describe("zerocart build", () => {

@@ -1,8 +1,17 @@
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { cp, readdir } from "node:fs/promises";
+import { resolve, join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildSite } from "../build/site";
+import { dev } from "./dev";
+import { seed } from "./seed";
 
-const USAGE = "usage: zerocart build [--theme <dir>] [--out <dir>] [--public <dir>] [--allow-empty-source] (--source <url> | --data <file>)";
+const USAGE = [
+  "usage: zerocart build [--theme <dir>] [--out <dir>] [--public <dir>] [--allow-empty-source] (--source <url> | --data <file>)",
+  "       zerocart new-theme <dir>",
+  "       zerocart dev [--theme <dir>]",
+  "       zerocart seed",
+].join("\n");
 
 export async function main(argv: string[], env: Record<string, string | undefined>, packageDir?: string): Promise<number> {
   let parsed;
@@ -24,7 +33,11 @@ export async function main(argv: string[], env: Record<string, string | undefine
     return 1;
   }
   const { positionals, values } = parsed;
-  if (positionals[0] !== "build" || positionals.length > 1) {
+  const [command, ...rest] = positionals;
+  if (command === "new-theme" && rest.length === 1) return newTheme(rest[0], packageDir);
+  if (command === "dev" && rest.length === 0) return dev({ themeDir: resolve(values.theme ?? "theme"), packageDir, env });
+  if (command === "seed" && rest.length === 0) return seed();
+  if (command !== "build" || rest.length > 0) {
     console.error(USAGE);
     return 1;
   }
@@ -56,4 +69,20 @@ export async function main(argv: string[], env: Record<string, string | undefine
     console.error(`error: ${(error as Error).message}`);
     return 1;
   }
+}
+
+// Copies the default theme; never writes into a folder that already has files.
+async function newTheme(target: string, packageDir: string | undefined): Promise<number> {
+  if (!packageDir) {
+    console.error("error: new-theme needs the zerocart package");
+    return 1;
+  }
+  const dest = resolve(target);
+  if (existsSync(dest) && (await readdir(dest)).length > 0) {
+    console.error(`error: ${target} is not empty; choose another folder`);
+    return 1;
+  }
+  await cp(join(packageDir, "themes", "default"), dest, { recursive: true });
+  console.log(`created ${target} from the default theme: run zerocart dev --theme ${target}`);
+  return 0;
 }
