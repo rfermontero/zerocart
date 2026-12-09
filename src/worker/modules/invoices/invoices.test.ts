@@ -1,8 +1,8 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSetting } from "../../lib/settings";
 import { adminCookie, call, json, ORIGIN, seedShop } from "../checkout/fixtures";
-import { issueInvoice, vatBreakdown } from "./issue";
+import { invoiceNumber, issueInvoice, vatBreakdown } from "./issue";
 
 const settings = { series: "A", legal_name: "Mi Tienda SL", tax_id: "B12345678", address: "Calle Mayor 1, Madrid", footer_note: "Gracias" };
 const method = { id: "transfer", name: "Transferencia", instructions_md: "Pay", surcharge_cents: 0, enabled: true };
@@ -209,5 +209,44 @@ describe("POST /api/invoices/order/:id", () => {
     const res = await admin(`/api/invoices/order/${id}`, { method: "POST" });
     expect(res.status).toBe(200);
     expect(await invoiceCount()).toBe(1);
+  });
+});
+
+describe("snapshot robustness and the store calendar", () => {
+  beforeEach(async () => {
+    await setSetting(env.DB, "invoices", settings);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("ignores options.components when it is not a list", async () => {
+    const id = await order();
+    await env.DB.prepare("UPDATE order_items SET options = '{\"components\":\"x\"}' WHERE order_id = ?").bind(id).run();
+    expect(await issueInvoice(env.DB, id)).not.toBeNull();
+    expect(JSON.parse((await invoiceOf(id))!.data).lines[0].components).toEqual([]);
+  });
+
+  it("dates the invoice in Europe/Madrid when no store timezone is set", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T23:30:00Z")); // 00:30 on the 10th in Madrid
+    const id = await order();
+    await issueInvoice(env.DB, id);
+    expect(JSON.parse((await invoiceOf(id))!.data).date).toBe("2026-12-10");
+  });
+
+  it("uses the timezone of the opening hours setting when there is one", async () => {
+    await setSetting(env.DB, "hours", { open: "08:00", close: "22:00", tz: "America/New_York" });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T02:00:00Z")); // still the 9th in New York
+    const id = await order();
+    await issueInvoice(env.DB, id);
+    expect(JSON.parse((await invoiceOf(id))!.data).date).toBe("2026-12-09");
+  });
+
+  it("numbers by the calendar year of the store timezone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T23:30:00Z")); // already 2027 in Madrid
+    const id = await order();
+    const row = (await issueInvoice(env.DB, id))!;
+    expect(invoiceNumber(row.series, JSON.parse(row.data).date, row.number)).toBe("A-2027-00001");
   });
 });

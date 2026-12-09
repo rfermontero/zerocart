@@ -19,7 +19,7 @@ const date = (iso: string) => iso.split("-").reverse().join("/");
 export function invoiceHtml(row: { series: string; number: number; issued_at: number; data: string }): string {
   const d = JSON.parse(row.data) as InvoiceData;
   const e = escapeHtml;
-  const number = invoiceNumber(row.series, row.issued_at, row.number);
+  const number = invoiceNumber(row.series, d.date, row.number);
   const lines = d.lines
     .map((l) => {
       const components = l.components.length ? `<br><small>${l.components.map((c) => `${c.qty} × ${e(c.name)}`).join(", ")}</small>` : "";

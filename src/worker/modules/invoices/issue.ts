@@ -23,9 +23,8 @@ export type InvoiceData = {
 
 export const invoiceSettings = (db: D1Database) => getSetting<InvoiceSettings | null>(db, "invoices", null);
 
-// The number is derived from the immutable row, so the snapshot never has to change once it is stored.
-export const invoiceNumber = (series: string, issuedAt: number, n: number) =>
-  `${series}-${new Date(issuedAt).getUTCFullYear()}-${String(n).padStart(5, "0")}`;
+// The year comes from the snapshot's date (store calendar), so the number never depends on the server clock.
+export const invoiceNumber = (series: string, date: string, n: number) => `${series}-${date.slice(0, 4)}-${String(n).padStart(5, "0")}`;
 
 // Prices include VAT, so each rate's gross is split into base and quota with the base rounded half up.
 // Base plus quota always equals the gross of that rate.
@@ -61,7 +60,9 @@ export async function issueInvoice(db: D1Database, orderId: number): Promise<Inv
     .all<{ name: string; options: string; unit_price_cents: number; vat_rate_bp: number; quantity: number }>();
   const lines: Line[] = items.map((i) => ({
     description: i.name,
-    components: (JSON.parse(i.options).components ?? []).map((c: { name: string; qty: number }) => ({ name: c.name, qty: c.qty })),
+    components: Array.isArray(JSON.parse(i.options).components)
+      ? (JSON.parse(i.options).components as { name: string; qty: number }[]).map((c) => ({ name: c.name, qty: c.qty }))
+      : [],
     qty: i.quantity,
     unit_price_cents: i.unit_price_cents,
     vat_rate_bp: i.vat_rate_bp,
@@ -81,9 +82,11 @@ export async function issueInvoice(db: D1Database, orderId: number): Promise<Inv
 
   const issuedAt = Date.now();
   const methods = await getSetting<ManualMethod[]>(db, "payments.manual", []);
+  const timezone = (await getSetting<{ tz?: string } | null>(db, "hours", null))?.tz ?? "Europe/Madrid";
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(issuedAt));
   const data: InvoiceData = {
     issuer: { legal_name: settings.legal_name, tax_id: settings.tax_id, address: settings.address },
-    date: new Date(issuedAt).toISOString().slice(0, 10),
+    date,
     currency: order.currency,
     customer: { name: order.customer_name },
     payment_method: methods.find((m) => m.id === order.payment_method)?.name ?? order.payment_method,

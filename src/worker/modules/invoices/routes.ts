@@ -5,7 +5,7 @@ import { setSetting } from "../../lib/settings";
 import { isObject } from "../catalog/validate";
 import { fail, onInvalid, text } from "../checkout/validate";
 import { invoiceHtml, PAGE_HEADERS } from "./html";
-import { InvoiceError, type InvoiceRow, type InvoiceSettings, invoiceNumber, invoiceSettings, issueInvoice } from "./issue";
+import { InvoiceError, type InvoiceData, type InvoiceRow, type InvoiceSettings, invoiceNumber, invoiceSettings, issueInvoice } from "./issue";
 
 const invoices = new Hono<AppEnv>();
 invoices.use("*", requireAdmin);
@@ -26,7 +26,11 @@ function parseSettings(input: unknown): InvoiceSettings {
   };
 }
 
-const summary = (row: InvoiceRow) => ({ id: row.id, number: invoiceNumber(row.series, row.issued_at, row.number), issued_at: row.issued_at });
+const summary = (row: InvoiceRow) => ({
+  id: row.id,
+  number: invoiceNumber(row.series, (JSON.parse(row.data) as InvoiceData).date, row.number),
+  issued_at: row.issued_at,
+});
 
 invoices.get("/settings", async (c) => c.json({ settings: await invoiceSettings(c.env.DB) }));
 
