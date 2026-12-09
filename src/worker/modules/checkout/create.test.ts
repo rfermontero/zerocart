@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setSetting } from "../../lib/settings";
 import { insertRule } from "../rules/fixtures";
+import { checkoutBody } from "../../../client/request";
 import { call, ctx, json, seedShop } from "./fixtures";
 
 const method = { id: "transfer", name: "Bank transfer", instructions_md: "Pay {{ order.total }} ref **{{ order.number }}**", surcharge_cents: 0, enabled: true };
@@ -29,6 +30,31 @@ beforeEach(async () => {
 });
 
 afterEach(() => vi.useRealTimers());
+
+// The fields a storefront form submits, as zc.checkout() reads them from the DOM.
+const formEntries = (extra: [string, string][] = []): [string, string][] => [
+  ["customer.name", "Ana"], ["customer.email", "ana@example.com"], ["customer.phone", "+34600000000"],
+  ["address.line1", "Calle 1"], ["address.city", "Madrid"], ["address.postal_code", "28001"], ["address.country", "ES"],
+  ["method_id", "transfer"], ["shipping_rate_id", "std"], ["accept_terms", "on"], ...extra,
+];
+
+describe("POST /api/checkout: the storefront client's body", () => {
+  it("is accepted without a Turnstile widget (no token key at all)", async () => {
+    const body = checkoutBody(formEntries(), [{ variantId: 1, qty: 2 }]);
+    expect(body).not.toHaveProperty("turnstile_token");
+    expect((await post(body)).status).toBe(201);
+  });
+
+  it("is accepted with a null token too", async () => {
+    expect((await post({ ...checkoutBody(formEntries(), [{ variantId: 1, qty: 2 }]), turnstile_token: null })).status).toBe(201);
+  });
+
+  it("sends the Turnstile token through when the widget ran", async () => {
+    const body = checkoutBody(formEntries([["cf-turnstile-response", "tok"]]), [{ variantId: 1, qty: 2 }]);
+    expect(body.turnstile_token).toBe("tok");
+    expect((await post(body)).status).toBe(201);
+  });
+});
 
 describe("POST /api/checkout: happy path", () => {
   it("creates an awaiting_payment order, reserves stock and returns instructions", async () => {
