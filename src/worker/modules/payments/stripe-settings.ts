@@ -1,0 +1,98 @@
+import type { Env } from "../../env";
+import { decryptSecret, encryptSecret } from "../../lib/secrets";
+import { getSetting, setSetting } from "../../lib/settings";
+import { array, bool, fail, text } from "../checkout/validate";
+import { stripeRequest } from "./stripe";
+
+export const WEBHOOK_PATH = "/api/payments/stripe/webhook";
+export const WEBHOOK_EVENTS = ["checkout.session.completed", "checkout.session.expired", "charge.refunded"];
+
+export type StripeSettings = {
+  mode: "test" | "live";
+  enabled: boolean;
+  allowed_countries: string[];
+  collect_phone: boolean;
+  allow_promotion_codes: boolean;
+  statement_descriptor: string | null;
+  secret_key?: string; // encrypted, v1:…
+  secret_key_hint?: string; // sk_live_…4f2a, the only form the admin ever shows
+  webhook_endpoint_id?: string;
+};
+
+export const DEFAULT_STRIPE: StripeSettings = {
+  mode: "test",
+  enabled: false,
+  allowed_countries: ["ES"],
+  collect_phone: false,
+  allow_promotion_codes: false,
+  statement_descriptor: null,
+};
+
+export const loadStripe = (db: D1Database) => getSetting<StripeSettings>(db, "payments.stripe", DEFAULT_STRIPE);
+
+export const stripeReady = (s: StripeSettings) => s.enabled && !!s.secret_key && !!s.webhook_endpoint_id;
+
+export const publicView = (s: StripeSettings) => ({
+  mode: s.mode,
+  enabled: s.enabled,
+  allowed_countries: s.allowed_countries,
+  collect_phone: s.collect_phone,
+  allow_promotion_codes: s.allow_promotion_codes,
+  statement_descriptor: s.statement_descriptor,
+  secret_key: s.secret_key_hint ?? null,
+});
+
+export async function stripeSecretKey(env: Env): Promise<string | null> {
+  const s = await loadStripe(env.DB);
+  return s.secret_key ? decryptSecret(env, s.secret_key) : null;
+}
+
+export function parseStripeInput(input: unknown) {
+  const o = (input ?? {}) as Record<string, unknown>;
+  const mode = o.mode;
+  if (mode !== "test" && mode !== "live") fail("mode must be test or live");
+  const countries = array(o.allowed_countries, 250, "allowed_countries").map((c) => {
+    if (typeof c !== "string" || !/^[A-Z]{2}$/.test(c)) fail("allowed_countries must be ISO 3166-1 alpha-2 codes");
+    return c;
+  });
+  if (countries.length === 0) fail("allowed_countries must not be empty");
+  // Stripe's rules: at least one letter, and none of < > \ ' " *
+  const descriptor = o.statement_descriptor == null || o.statement_descriptor === "" ? null : text(o.statement_descriptor, 1, 22, "statement_descriptor");
+  if (descriptor !== null && !/^(?=.*[A-Za-z])[^<>\\'"*]+$/.test(descriptor)) fail("statement_descriptor needs a letter and cannot contain < > \\ ' \" *");
+  const secretKey = o.secret_key == null || o.secret_key === "" ? undefined : text(o.secret_key, 1, 200, "secret_key");
+  if (secretKey !== undefined && !new RegExp(`^(sk|rk)_${mode}_`).test(secretKey)) fail(`secret_key must be an sk_${mode}_ or rk_${mode}_ key`);
+  return {
+    mode,
+    enabled: bool(o.enabled, "enabled"),
+    allowed_countries: countries,
+    collect_phone: bool(o.collect_phone, "collect_phone"),
+    allow_promotion_codes: bool(o.allow_promotion_codes, "allow_promotion_codes"),
+    statement_descriptor: descriptor,
+    secret_key: secretKey,
+  };
+}
+
+// The webhook secret is returned only at creation, so it is stored encrypted at once.
+export async function saveStripe(env: Env, input: ReturnType<typeof parseStripeInput>, webhookUrl: string): Promise<StripeSettings> {
+  const current = await loadStripe(env.DB);
+  if (input.mode !== current.mode && !input.secret_key && current.secret_key) fail("secret_key is required when switching mode");
+  if (input.enabled && !input.secret_key && !current.secret_key) fail("save a secret key before enabling Stripe");
+  const { secret_key: key, ...fields } = input;
+  let next: StripeSettings = { ...current, ...fields };
+  if (key) {
+    const endpoint = await stripeRequest<{ id: string; secret: string }>(key, "POST", "/webhook_endpoints", {
+      url: webhookUrl,
+      enabled_events: WEBHOOK_EVENTS,
+    });
+    if (current.secret_key && current.webhook_endpoint_id) {
+      const old = await decryptSecret(env, current.secret_key);
+      await stripeRequest(old, "DELETE", `/webhook_endpoints/${current.webhook_endpoint_id}`).catch(() => {}); // old key may be revoked already
+    }
+    await setSetting(env.DB, "payments.stripe.webhook_secret", await encryptSecret(env, endpoint.secret));
+    next = { ...next, secret_key: await encryptSecret(env, key), secret_key_hint: maskKey(key), webhook_endpoint_id: endpoint.id };
+  }
+  await setSetting(env.DB, "payments.stripe", next);
+  return next;
+}
+
+export const maskKey = (key: string) => key.replace(/^((?:sk|rk)_(?:test|live)_)[\s\S]*(.{4})$/, "$1…$2");
