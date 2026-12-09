@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Liquid, Value } from "liquidjs";
+import { renderMarkdown } from "../shared/markdown";
 import type { ImageFile } from "./data";
 
 export interface EngineOptions {
@@ -36,6 +37,8 @@ export function createEngine({ themeDir, assets, currency }: EngineOptions): Liq
     handler: (value: unknown) =>
       (JSON.stringify(value) ?? "null").replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`),
   });
+  // The renderer escapes its input, so its output is not escaped again.
+  engine.registerFilter("markdown", { raw: true, handler: (md: string) => renderMarkdown(md ?? "") });
   engine.registerFilter("image_srcset", (image: { files: ImageFile[] }) =>
     sizes(image).map((f) => `${f.url} ${f.width}w`).join(", "),
   );

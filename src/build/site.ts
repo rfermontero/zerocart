@@ -4,7 +4,8 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve, sep } from "node:path";
 import { buildAssets } from "./assets";
-import { isSafeTarget, prepare, type ExportData, type MediaFile, type Site } from "./data";
+import { isSafeTarget } from "../shared/routes";
+import { prepare, type ExportData, type MediaFile, type Site } from "./data";
 import { createEngine } from "./liquid";
 import { parseSchema, type ThemeSchema } from "./theme-schema";
 
@@ -76,6 +77,14 @@ export function withCsp(html: string): string {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(inlineScripts(html))}">`;
   return html.replace(/<head\b[^>]*>/i, (open) => open + meta);
 }
+// The attributes tell zc.js to show the theme's age gate; the gate markup itself is the theme's.
+export function withAgeGate(html: string, store: Record<string, unknown>): string {
+  if (store.age_gate !== true) return html;
+  if (!/<html\b[^>]*>/i.test(html)) throw new Error("the layout has no <html>");
+  const minAge = Number(store.min_age ?? 18);
+  return html.replace(/<html\b([^>]*)>/i, (_, attrs: string) => `<html${attrs} data-zc-age-gate="1" data-zc-min-age="${minAge}">`);
+}
+
 const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // Paths that belong to the Worker, the admin or the storefront's own assets.
@@ -262,7 +271,7 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
     const content = await engine.renderFile(`templates/${target.template}`, ctx);
     const html = await engine.renderFile("templates/layout", { ...ctx, content_for_layout: content });
 
-    const page = withCsp(html);
+    const page = withCsp(withAgeGate(html, site.store));
     const file = join(outDir, fileOf(target.url));
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, page);

@@ -1,3 +1,4 @@
+import { DEFAULT_ROUTES, isSafeTarget } from "../shared/routes";
 import { fieldError, type Field, type FieldType, type HomeSection, type ThemeSchema } from "./theme-schema";
 
 export interface ExportData {
@@ -78,17 +79,6 @@ export interface Page {
   url: string;
 }
 
-export const DEFAULT_ROUTES: Record<string, string> = {
-  product: "/products/:slug",
-  category: "/categories/:slug",
-  page: "/:slug",
-  cart: "/cart",
-  checkout: "/checkout",
-  checkout_success: "/checkout/success",
-  checkout_cancel: "/checkout/cancel",
-  products: "/products",
-};
-
 const EMPTY: Record<FieldType, string | number | boolean> = { text: "", textarea: "", url: "", color: "#000000", number: 0, checkbox: false, select: "", image: 0 };
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -111,9 +101,6 @@ function customValues(custom: Record<string, unknown>, fields: Field[], images: 
 
 const fill = (route: string, slug: string) => route.replace(":slug", encodeURIComponent(slug));
 const extOf = (mime: string) => mime.split("/")[1].split("+")[0].replace("jpeg", "jpg");
-
-// Targets a theme may link to: an absolute http(s) URL or a single-slash path (never //host or /\\host).
-export const isSafeTarget = (value: string): boolean => /^https?:\/\/\S+$/.test(value) || /^\/(?![/\\])\S*$/.test(value);
 
 export function prepare(exp: ExportData, schema: ThemeSchema, warnings: string[] = []): Site {
   const setting = <T>(key: string, fallback: T): T => (exp.settings[key] ?? fallback) as T;

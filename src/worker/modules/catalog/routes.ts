@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
+import { claimUrl, currentRoutes, movedRedirects, routeUrl } from "../pages/urls";
 import { listProducts, parseProduct, productFieldSchema, readProduct, saveProduct } from "./products";
 import { type FileMeta, sniffMime, storageFor } from "./storage";
 import { fail, int, InvalidInput, isObject, optText, slug, text } from "./validate";
@@ -62,25 +63,38 @@ async function categoryInput(db: D1Database, body: unknown, selfId: number | nul
 }
 
 catalog.post("/categories", async (c) => {
-  const input = await categoryInput(c.env.DB, await c.req.json<unknown>(), null);
-  const row = await c.env.DB
-    .prepare(
-      `INSERT INTO categories (slug, name, description, parent_id, position, seo_title, seo_description) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${CATEGORY_COLUMNS}`,
-    )
-    .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description)
-    .first();
-  return c.json(row, 201);
+  const db = c.env.DB;
+  const input = await categoryInput(db, await c.req.json<unknown>(), null);
+  const stmts = await claimUrl(db, routeUrl((await currentRoutes(db)).category, input.slug));
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO categories (slug, name, description, parent_id, position, seo_title, seo_description) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${CATEGORY_COLUMNS}`,
+      )
+      .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description),
+  );
+  return c.json((await db.batch(stmts)).at(-1)!.results[0], 201);
 });
 
 catalog.put("/categories/:id{[0-9]+}", async (c) => {
+  const db = c.env.DB;
   const id = Number(c.req.param("id"));
-  const input = await categoryInput(c.env.DB, await c.req.json<unknown>(), id);
-  const row = await c.env.DB
-    .prepare(
-      `UPDATE categories SET slug = ?, name = ?, description = ?, parent_id = ?, position = ?, seo_title = ?, seo_description = ? WHERE id = ? RETURNING ${CATEGORY_COLUMNS}`,
-    )
-    .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description, id)
-    .first();
+  const input = await categoryInput(db, await c.req.json<unknown>(), id);
+  const old = await db.prepare("SELECT slug FROM categories WHERE id = ?").bind(id).first<{ slug: string }>();
+  const stmts: D1PreparedStatement[] = [];
+  if (old && old.slug !== input.slug) {
+    const { category: pattern } = await currentRoutes(db);
+    const url = routeUrl(pattern, input.slug);
+    stmts.push(...(await claimUrl(db, url)), ...movedRedirects(db, routeUrl(pattern, old.slug), url));
+  }
+  stmts.push(
+    db
+      .prepare(
+        `UPDATE categories SET slug = ?, name = ?, description = ?, parent_id = ?, position = ?, seo_title = ?, seo_description = ? WHERE id = ? RETURNING ${CATEGORY_COLUMNS}`,
+      )
+      .bind(input.slug, input.name, input.description, input.parent_id, input.position, input.seo_title, input.seo_description, id),
+  );
+  const row = (await db.batch(stmts)).at(-1)!.results[0];
   return row ? c.json(row) : c.json({ error: "not found" }, 404);
 });
 
@@ -96,8 +110,11 @@ catalog.delete("/categories/:id{[0-9]+}", async (c) => {
 catalog.get("/products", async (c) => c.json(await listProducts(c.env.DB)));
 
 catalog.post("/products", async (c) => {
-  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(c.env.DB));
-  const id = (await saveProduct(c.env.DB, null, input)) as number;
+  const db = c.env.DB;
+  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(db));
+  // A live product takes its URL: a redirect left there by an earlier move is dropped.
+  const extra = input.status === "active" ? await claimUrl(db, routeUrl((await currentRoutes(db)).product, input.slug)) : [];
+  const id = (await saveProduct(db, null, input, extra)) as number;
   return c.json(await readProduct(c.env.DB, id), 201);
 });
 
@@ -107,10 +124,18 @@ catalog.get("/products/:id{[0-9]+}", async (c) => {
 });
 
 catalog.put("/products/:id{[0-9]+}", async (c) => {
+  const db = c.env.DB;
   const id = Number(c.req.param("id"));
-  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(c.env.DB));
-  if ((await saveProduct(c.env.DB, id, input)) === null) return c.json({ error: "not found" }, 404);
-  return c.json(await readProduct(c.env.DB, id));
+  const input = parseProduct(await c.req.json<unknown>(), await productFieldSchema(db));
+  const old = await db.prepare("SELECT slug, status FROM products WHERE id = ?").bind(id).first<{ slug: string; status: string }>();
+  const { product: pattern } = await currentRoutes(db);
+  const url = routeUrl(pattern, input.slug);
+  // Only a live product has a URL to keep working: the old one redirects to the new one.
+  const extra: D1PreparedStatement[] = [];
+  if (input.status === "active" && (old?.status !== "active" || old.slug !== input.slug)) extra.push(...(await claimUrl(db, url)));
+  if (old?.status === "active" && old.slug !== input.slug) extra.push(...movedRedirects(db, routeUrl(pattern, old.slug), url));
+  if ((await saveProduct(db, id, input, extra)) === null) return c.json({ error: "not found" }, 404);
+  return c.json(await readProduct(db, id));
 });
 
 // Deleting archives: order lines keep their snapshot, the product just leaves the storefront.
