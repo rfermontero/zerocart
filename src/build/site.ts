@@ -66,7 +66,12 @@ function fileOf(url: string): string {
   return file;
 }
 
-const headerPath = (url: string) => (url.endsWith("/") || url.endsWith(".html") ? url : `${url}/`);
+// The CSP goes in a meta tag so every page carries its own hashes without a _headers rule per page.
+export function withCsp(html: string): string {
+  if (!/<head\b[^>]*>/i.test(html)) throw new Error("the layout has no <head>");
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(inlineScripts(html))}">`;
+  return html.replace(/<head\b[^>]*>/i, (open) => open + meta);
+}
 const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function targetsOf(site: Site): Target[] {
@@ -160,7 +165,6 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   const engine = createEngine({ themeDir: opts.themeDir, assets, currency: site.store.currency });
   const base = site.store.url?.replace(/\/$/, "");
   const seen = new Set<string>();
-  const pageRules: string[] = [];
   const sitemap: string[] = [];
   for (const target of targetsOf(site)) {
     if (seen.has(target.url)) throw new Error(`two pages share the route ${target.url}`);
@@ -180,13 +184,12 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
     const content = await engine.renderFile(`templates/${target.template}`, ctx);
     const html = await engine.renderFile("templates/layout", { ...ctx, content_for_layout: content });
 
+    const page = withCsp(html);
     const file = join(outDir, fileOf(target.url));
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, html);
-
-    pageRules.push(`${headerPath(target.url)}\n  Content-Security-Policy: ${contentSecurityPolicy(inlineScripts(html))}`);
+    await writeFile(file, page);
     if (target.sitemap && base) sitemap.push(`<url><loc>${xml(base + target.url)}</loc></url>`);
-    checkBudget(target.url, html, outDir, theme.budget, warnings);
+    checkBudget(target.url, page, outDir, theme.budget, warnings);
   }
 
   if (base) {
@@ -206,9 +209,15 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   });
   await writeFile(join(outDir, "_redirects"), redirects.map((r) => `${r.from} ${r.to} 301\n`).join(""));
   const immutable = "  Cache-Control: public, max-age=31536000, immutable";
+  const global = [
+    "/*",
+    "  Content-Security-Policy: frame-ancestors 'none'",
+    "  X-Content-Type-Options: nosniff",
+    "  Referrer-Policy: strict-origin-when-cross-origin",
+  ];
   await writeFile(
     join(outDir, "_headers"),
-    [publicHeaders.trimEnd(), ...pageRules, `/assets/*\n${immutable}`, `/media/*\n${immutable}`].filter(Boolean).join("\n\n") + "\n",
+    [publicHeaders.trimEnd(), global.join("\n"), `/assets/*\n${immutable}`, `/media/*\n${immutable}`].filter(Boolean).join("\n\n") + "\n",
   );
 
   return { pages: seen.size, assets: assets.size, media: site.media.length, warnings };

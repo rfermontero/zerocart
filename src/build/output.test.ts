@@ -26,39 +26,49 @@ afterEach(async () => {
 const build = (overrides: Partial<Parameters<typeof buildSite>[0]> = {}) =>
   buildSite({ themeDir: fixture("theme"), outDir: out, publicDir, data: fixture("data/site.json"), ...overrides });
 
-// The CSP line of the rule whose path is exactly `path`.
-async function cspFor(path: string): Promise<string> {
-  const lines = (await readFile(join(out, "_headers"), "utf8")).split("\n");
-  const at = lines.indexOf(path);
-  expect(at).toBeGreaterThan(-1);
-  return lines[at + 1].trim();
+// The CSP meta of a built page, and the page HTML.
+async function pageWithCsp(path: string): Promise<{ html: string; csp: string }> {
+  const html = await readFile(join(out, path), "utf8");
+  const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/)?.[1];
+  expect(csp).toBeDefined();
+  return { html, csp: csp! };
 }
+
+const headerPaths = async () =>
+  (await readFile(join(out, "_headers"), "utf8")).split("\n").filter((line) => line.startsWith("/"));
 
 describe("CSP", () => {
   it("allows exactly the inline scripts of each page, by hash", async () => {
     await build();
-    const html = await readFile(join(out, "index.html"), "utf8");
+    const { html, csp } = await pageWithCsp("index.html");
     const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
     expect(inline.length).toBeGreaterThan(0);
-    const csp = await cspFor("/");
     for (const body of inline) {
       expect(csp).toContain(`'sha256-${createHash("sha256").update(body).digest("base64")}'`);
     }
     expect(csp).toContain("script-src 'self'");
-    expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("https://challenges.cloudflare.com");
   });
 
-  it("gives clean-URL pages a rule with a trailing slash", async () => {
+  it("puts the CSP meta first in head, on storefront and 404 pages alike", async () => {
     await build();
-    expect(await cspFor("/products/camiseta-azul/")).toContain("script-src 'self'");
-    expect(await cspFor("/404.html")).toContain("script-src 'self'");
+    for (const path of ["index.html", "products/camiseta-azul/index.html", "404.html"]) {
+      const html = await readFile(join(out, path), "utf8");
+      expect(html).toMatch(/<head[^>]*>\s*<meta http-equiv="Content-Security-Policy"/);
+    }
   });
 
-  it("keeps the admin rules from public/_headers and adds the cache rules", async () => {
+  it("keeps _headers to a small constant set of rules, with no per-page CSP", async () => {
+    await build();
+    expect(await headerPaths()).toEqual(["/admin/*", "/*", "/assets/*", "/media/*"]);
+    expect(await readFile(join(out, "_headers"), "utf8")).not.toContain("script-src");
+  });
+
+  it("keeps the admin rules from public/_headers and sets the global headers", async () => {
     await build();
     const headers = await readFile(join(out, "_headers"), "utf8");
     expect(headers.startsWith("/admin/*\n  Content-Security-Policy: default-src 'self'\n  X-Frame-Options: DENY")).toBe(true);
+    expect(headers).toContain("/*\n  Content-Security-Policy: frame-ancestors 'none'\n  X-Content-Type-Options: nosniff");
     expect(headers).toContain("/assets/*\n  Cache-Control: public, max-age=31536000, immutable");
     expect(headers).toContain("/media/*\n  Cache-Control: public, max-age=31536000, immutable");
   });
