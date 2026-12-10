@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../env";
 import { requireAdmin } from "../../lib/require-admin";
-import { deliver, type OrderView } from "./actions";
+import type { BrandInput } from "../../../shared/email-brand";
+import { getSetting, setSetting } from "../../lib/settings";
+import { deliver, type OrderView, senderAddress, sendResend } from "./actions";
+import { CUSTOMER_EVENTS, type CustomerSettings, customerMessage, loadCustomerSettings, parseCustomerSettings, templateFor } from "./customer-email";
 import { type OrderEvent, parseRuleInput, RuleInputError, type RuleAction } from "./config";
 import { runAction } from "./queue";
 
@@ -36,6 +39,75 @@ app.get("/", async (c) => {
   return c.json(results.map(view));
 });
 
+// Customer emails are configured under Emails; legacy customer_email rules keep running until they are deleted.
+const customerView = (settings: CustomerSettings) => ({
+  locale: settings.locale,
+  brand: settings.brand,
+  events: Object.fromEntries(CUSTOMER_EVENTS.map((e) => [e, templateFor(settings, e)])),
+});
+
+app.get("/customer-emails", async (c) => {
+  const themeBrand = await getSetting<BrandInput>(c.env.DB, "theme.email_brand", {});
+  return c.json({ ...customerView(await loadCustomerSettings(c.env.DB)), theme_brand: themeBrand });
+});
+
+app.put("/customer-emails", async (c) => {
+  let settings;
+  try {
+    settings = parseCustomerSettings(await c.req.json());
+  } catch (err) {
+    return c.json({ error: err instanceof RuleInputError ? err.message : "invalid json" }, 400);
+  }
+  await setSetting(c.env.DB, "email.customer", settings);
+  return c.json({ ...customerView(settings), theme_brand: await getSetting<BrandInput>(c.env.DB, "theme.email_brand", {}) });
+});
+
+// The template being edited, validated the same way as a save; nothing is stored.
+function unsavedTemplate(body: unknown) {
+  if (!body || typeof body !== "object") throw new RuleInputError("body must be an object");
+  const { event, template, locale, brand } = body as Record<string, unknown>;
+  const settings = parseCustomerSettings({ locale, brand, events: { [String(event)]: template } });
+  return { settings, template: settings.events[event as keyof CustomerSettings["events"]]! };
+}
+
+const SAMPLE_INSTRUCTIONS = "Pay by bank transfer to IBAN ES00 0000 0000 0000 0000 0000, reference {{ order.number }}.";
+
+app.post("/customer-emails/preview", async (c) => {
+  let input;
+  try {
+    input = unsavedTemplate(await c.req.json());
+  } catch (err) {
+    return c.json({ error: err instanceof RuleInputError ? err.message : "invalid json" }, 400);
+  }
+  const { subject, html, text } = await customerMessage(c.env.DB, input.settings, input.template, sampleOrder(c.var.admin.email), {
+    invoice: true,
+    instructions: SAMPLE_INSTRUCTIONS,
+    sample: true,
+  });
+  return c.json({ subject, html, text });
+});
+
+// Sends the template to the signed-in admin with a sample order; writes no run.
+app.post("/customer-emails/test", async (c) => {
+  let input;
+  try {
+    input = unsavedTemplate(await c.req.json());
+  } catch (err) {
+    return c.json({ error: err instanceof RuleInputError ? err.message : "invalid json" }, 400);
+  }
+  try {
+    if (!c.env.RESEND_API_KEY) throw new Error("customer emails need RESEND_API_KEY");
+    const message = await customerMessage(c.env.DB, input.settings, input.template, sampleOrder(c.var.admin.email), {
+      invoice: true,
+      instructions: SAMPLE_INSTRUCTIONS,
+    });
+    await sendResend(c.env, { from: await senderAddress(c.env), to: [c.var.admin.email], ...message, subject: `[TEST] ${message.subject}` });
+    return c.json({ status: "sent" });
+  } catch (err) {
+    return c.json({ status: "failed", error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
 app.post("/", async (c) => {
   let input;
   try {
@@ -43,6 +115,7 @@ app.post("/", async (c) => {
   } catch (err) {
     return c.json({ error: err instanceof RuleInputError ? err.message : "invalid json" }, 400);
   }
+  if (input.action === "customer_email") return c.json({ error: "customer emails are set under Emails" }, 400);
   const config = input.action === "webhook" ? { ...input.config, secret: newSecret() } : input.config;
   const { meta } = await c.env.DB.prepare("INSERT INTO order_rules (event, action, config, respect_hours, enabled) VALUES (?, ?, ?, ?, ?)")
     .bind(input.event, input.action, JSON.stringify(config), input.respect_hours ? 1 : 0, input.enabled ? 1 : 0)
@@ -82,7 +155,7 @@ app.delete("/:id", async (c) => {
 const sampleOrder = (email: string): OrderView => ({
   id: 0,
   number: "TEST-0001",
-  public_token: null,
+  public_token: "sample",
   status: "paid",
   payment_method: "test",
   email,
