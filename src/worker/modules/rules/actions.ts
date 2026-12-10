@@ -70,7 +70,7 @@ export async function deliver(env: Env, rule: Rule, order: OrderView): Promise<v
   }
 }
 
-async function senderAddress(env: Env): Promise<string> {
+export async function senderAddress(env: Env): Promise<string> {
   const { from } = await getSetting<{ from?: string }>(env.DB, "email", {});
   if (!from) throw new PermanentError("set the email.from setting to a sender on your Cloudflare-verified domain");
   return from;
@@ -86,9 +86,9 @@ async function sendMerchantEmail(env: Env, msg: Mail & { to: string[] }): Promis
   }
 }
 
-type Mail = { from: string; subject: string; text: string; html?: string };
+export type Mail = { from: string; subject: string; text: string; html?: string };
 
-async function sendResend(env: Env, msg: Mail & { to: string[] }): Promise<void> {
+export async function sendResend(env: Env, msg: Mail & { to: string[] }): Promise<void> {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },

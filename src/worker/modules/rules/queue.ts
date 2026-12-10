@@ -1,5 +1,6 @@
 import type { Env } from "../../env";
 import { deliver, loadOrder, PermanentError } from "./actions";
+import { type CustomerEvent, sendCustomerEmail } from "./customer-email";
 import type { OrderEvent, RuleAction } from "./config";
 import { secondsUntilStoreOpens } from "./hours";
 
@@ -9,9 +10,9 @@ const backoffSeconds = (attempts: number) => 60 * 2 ** (attempts - 1);
 // One delivery attempt. Returns the retry delay in seconds, or null when the run is final.
 // At-least-once: the attempt is counted before the send, so a crash mid-send may repeat it on redelivery.
 export async function runAction(env: Env, runId: number, maxAttempts: number): Promise<number | null> {
-  const run = await env.DB.prepare("SELECT order_id, rule_id FROM action_runs WHERE id = ?")
+  const run = await env.DB.prepare("SELECT order_id, rule_id, kind, event FROM action_runs WHERE id = ?")
     .bind(runId)
-    .first<{ order_id: number; rule_id: number | null }>();
+    .first<{ order_id: number; rule_id: number | null; kind: string; event: string }>();
   if (!run) return null;
 
   const claimed = await env.DB.prepare(
@@ -31,9 +32,12 @@ export async function runAction(env: Env, runId: number, maxAttempts: number): P
   const order = await loadOrder(env.DB, run.order_id);
 
   try {
-    if (!rule) throw new PermanentError("rule was deleted");
     if (!order) throw new PermanentError("order was deleted");
-    await deliver(env, { event: rule.event, action: rule.action, config: JSON.parse(rule.config) }, order);
+    if (run.kind === "customer_email") await sendCustomerEmail(env, run.event as CustomerEvent, order);
+    else {
+      if (!rule) throw new PermanentError("rule was deleted");
+      await deliver(env, { event: rule.event, action: rule.action, config: JSON.parse(rule.config) }, order);
+    }
     await record(env.DB, runId, "sent", attempts, null);
     return null;
   } catch (err) {

@@ -116,7 +116,8 @@ app.get("/runs", async (c) => {
   const orderId = raw === undefined ? null : idParam(raw);
   if (raw !== undefined && orderId === null) return c.json({ error: "order_id must be a positive integer" }, 400);
   const { results } = await c.env.DB.prepare(
-    `SELECT r.id, r.order_id, r.rule_id, r.event, r.status, r.attempts, r.last_error, r.created_at, r.updated_at, o.action
+    `SELECT r.id, r.order_id, r.rule_id, r.event, r.status, r.attempts, r.last_error, r.created_at, r.updated_at,
+            CASE WHEN r.kind = 'customer_email' THEN 'customer_email' ELSE o.action END AS action
        FROM action_runs r LEFT JOIN order_rules o ON o.id = r.rule_id
       WHERE (? IS NULL OR r.order_id = ?)
       ORDER BY r.id DESC LIMIT 100`,

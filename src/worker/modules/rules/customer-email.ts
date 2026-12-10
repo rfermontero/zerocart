@@ -1,7 +1,11 @@
-import { type Brand, type BrandInput, BrandError, parseBrand } from "../../../shared/email-brand";
+import { type Brand, type BrandInput, BrandError, parseBrand, resolveBrand } from "../../../shared/email-brand";
 import { escapeHtml, renderMarkdown } from "../../../shared/markdown";
-import type { OrderView } from "./actions";
-import { money, RuleInputError, line, text } from "./config";
+import type { Env } from "../../env";
+import { getSetting } from "../../lib/settings";
+import { currentRoutes } from "../pages/urls";
+import type { ManualMethod } from "../payments/manual";
+import { type OrderView, PermanentError, senderAddress, sendResend } from "./actions";
+import { line, money, RuleInputError, text } from "./config";
 
 export const CUSTOMER_EVENTS = ["order.awaiting_payment", "order.paid", "order.shipped", "order.cancelled", "order.refunded"] as const;
 export type CustomerEvent = (typeof CUSTOMER_EVENTS)[number];
@@ -196,4 +200,54 @@ export function renderCustomerEmail(template: Template, input: RenderInput): { s
     html: layout.join(""),
     text: [bodyText, footerText].filter(Boolean).join("\n\n"),
   };
+}
+
+export async function loadCustomerSettings(db: D1Database): Promise<CustomerSettings> {
+  return parseCustomerSettings(await getSetting(db, "email.customer", {}));
+}
+
+// An order event queues a customer email when it is a customer event, the order has an address and the template is enabled.
+export async function queuesCustomerEmail(db: D1Database, event: string, orderId: number): Promise<boolean> {
+  if (!CUSTOMER_EVENTS.includes(event as CustomerEvent)) return false;
+  const order = await db.prepare("SELECT email FROM orders WHERE id = ?").bind(orderId).first<{ email: string | null }>();
+  if (!order?.email) return false;
+  return templateFor(await loadCustomerSettings(db), event as CustomerEvent).enabled;
+}
+
+// Links are built on the store URL; a sample (preview) may leave it unset.
+export async function customerMessage(
+  db: D1Database,
+  settings: CustomerSettings,
+  template: Template,
+  order: OrderView,
+  extra: { invoice: boolean; instructions: string | null; sample?: boolean },
+): Promise<{ subject: string; html: string; text: string }> {
+  const store = await getSetting<{ name?: string; url?: string }>(db, "store", {});
+  const base = (store.url ?? "").replace(/\/$/, "");
+  if (!base && !extra.sample) throw new PermanentError("set store.url so customer emails can link to the order");
+  const brand = resolveBrand(await getSetting<BrandInput>(db, "theme.email_brand", {}), settings.brand);
+  const routes = await currentRoutes(db);
+  const token = order.public_token ?? "";
+  return renderCustomerEmail(template, {
+    locale: settings.locale,
+    brand,
+    store_name: store.name ?? "",
+    logo_url: brand.logo_image_id ? (base ? `${base}/api/catalog/images/${brand.logo_image_id}/files/w480` : null) : brand.logo_url,
+    order,
+    order_url: `${base}${routes.checkout_success}?order=${encodeURIComponent(token)}`,
+    invoice_url: extra.invoice ? `${base}/api/checkout/orders/${encodeURIComponent(token)}/invoice` : null,
+    instructions_md: extra.instructions,
+  });
+}
+
+export async function sendCustomerEmail(env: Env, event: CustomerEvent, order: OrderView): Promise<void> {
+  if (!env.RESEND_API_KEY) throw new PermanentError("customer emails need RESEND_API_KEY");
+  if (!order.email) throw new PermanentError("order has no customer email");
+  const settings = await loadCustomerSettings(env.DB);
+  const template = templateFor(settings, event);
+  if (!template.enabled) throw new PermanentError("this customer email is disabled");
+  const manual = (await getSetting<ManualMethod[]>(env.DB, "payments.manual", [])).find((m) => m.id === order.payment_method);
+  const invoice = await env.DB.prepare("SELECT 1 FROM invoices WHERE order_id = ?").bind(order.id).first();
+  const message = await customerMessage(env.DB, settings, template, order, { invoice: invoice !== null, instructions: manual?.instructions_md || null });
+  await sendResend(env, { from: await senderAddress(env), to: [order.email], ...message });
 }
