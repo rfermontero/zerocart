@@ -32,5 +32,8 @@
   "orders.invoice.view": "Invoice",
   "orders.invoice.issue": "Issue invoice",
   "orders.empty": "No orders yet.",
-  "orders.afterHours": "After hours"
+  "orders.afterHours": "After hours",
+  "orders.status.awaiting_capture": "Scheduled charge",
+  "orders.capture.at": "Charge on",
+  "orders.capture.now": "Capture now"
 }

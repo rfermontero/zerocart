@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adminCookie, call, json, makeOrder, ORIGIN, seedShop } from "../checkout/fixtures";
+import { encryptSecret } from "../../lib/secrets";
 import { setSetting } from "../../lib/settings";
 
 let cookie: string;
@@ -142,5 +143,67 @@ describe("GET /api/checkout/orders/:token (public summary)", () => {
   it("returns 404 for an unknown or malformed token", async () => {
     expect((await call("/api/checkout/orders/unknown")).status).toBe(404);
     expect((await call(`/api/checkout/orders/${"a".repeat(32)}`)).status).toBe(404);
+  });
+});
+
+describe("POST /api/orders/:id/capture-now", () => {
+  const stripe = async () =>
+    setSetting(env.DB, "payments.stripe", {
+      mode: "test", enabled: true, allowed_countries: ["ES"], collect_phone: false, allow_promotion_codes: false, statement_descriptor: null,
+      secret_key: await encryptSecret(env, "sk_test_abcdefgh1234"), webhook_endpoint_id: "we_1",
+    });
+  const authorized = async () => {
+    const o = await makeOrder({ status: "awaiting_capture", lines: [{ variantId: 1, qty: 1 }] });
+    await env.DB.prepare("UPDATE orders SET payment_method = 'stripe', stripe_payment_intent = 'pi_1', capture_at = ? WHERE id = ?")
+      .bind(Date.now() + 864e5, o.id)
+      .run();
+    return o.id;
+  };
+  let calls: string[] = [];
+  beforeEach(() => {
+    calls = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Response.json({ id: "pi_1", status: "succeeded" });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("requires an admin session and the store's Origin", async () => {
+    const id = await authorized();
+    expect((await call(`/api/orders/${id}/capture-now`, { method: "POST", headers: { origin: ORIGIN } })).status).toBe(401);
+    expect((await call(`/api/orders/${id}/capture-now`, { method: "POST", headers: { cookie } })).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it("captures before the opening and issues the invoice", async () => {
+    await stripe();
+    const id = await authorized();
+    const res = await admin(`/api/orders/${id}/capture-now`, { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, id, outcome: "paid" });
+    expect(calls).toEqual(["https://api.stripe.com/v1/payment_intents/pi_1/capture"]);
+    expect(await status(id)).toBe("paid");
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM invoices").first<{ n: number }>()).toEqual({ n: 1 });
+  });
+
+  it("refuses an order that is not waiting for a capture", async () => {
+    await stripe();
+    const o = await makeOrder({ status: "paid" });
+    expect((await admin(`/api/orders/${o.id}/capture-now`, { method: "POST" })).status).toBe(409);
+    expect(calls).toEqual([]);
+  });
+
+  it("answers 404 for an unknown order", async () => {
+    await stripe();
+    expect((await admin("/api/orders/999/capture-now", { method: "POST" })).status).toBe(404);
+  });
+
+  it("reports a refusal to Stripe without a Stripe key", async () => {
+    const id = await authorized();
+    const res = await admin(`/api/orders/${id}/capture-now`, { method: "POST" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "stripe_not_configured" });
+    expect(await status(id)).toBe("awaiting_capture");
   });
 });

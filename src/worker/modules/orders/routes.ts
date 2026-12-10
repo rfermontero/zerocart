@@ -5,10 +5,11 @@ import { fail, int, onInvalid, text } from "../checkout/validate";
 import { emitOrderEvent, type OrderEvent } from "../rules/emit";
 import { invoiceSettings, invoiceStatements } from "../invoices/issue";
 import { cancelOrders } from "./cancel";
+import { captureOrder } from "./capture";
 import { stripeRequest } from "../payments/stripe";
 import { stripeSecretKey } from "../payments/stripe-settings";
 
-const STATUSES = ["pending", "awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review"];
+const STATUSES = ["pending", "awaiting_payment", "awaiting_capture", "paid", "shipped", "cancelled", "refunded", "needs_review"];
 const REFUNDABLE = ["paid", "shipped", "needs_review"];
 
 const orders = new Hono<AppEnv>();
@@ -33,7 +34,7 @@ orders.get("/", async (c) => {
   const [{ results }, count] = await Promise.all([
     db
       .prepare(
-        `SELECT id, number, status, payment_method, customer_name, total_cents, currency, after_hours, created_at
+        `SELECT id, number, status, payment_method, customer_name, total_cents, currency, after_hours, capture_at, created_at
          FROM orders ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
       )
       .bind(...binds, limit, (page - 1) * limit)
@@ -87,6 +88,16 @@ orders.post("/:id/cancel", async (c) => {
   const id = idParam(c);
   const cancelled = await cancelOrders(c.env, c.executionCtx, [id], ["awaiting_payment", "paid"]);
   return cancelled.length ? c.json({ ok: true, id }) : rejected(c, id);
+});
+
+// Charges an authorization that is waiting for the shop to open, through the same path the cron uses.
+orders.post("/:id/capture-now", async (c) => {
+  const id = idParam(c);
+  const outcome = await captureOrder(c.env, c.executionCtx, id);
+  if (outcome === "not_configured") return c.json({ error: "stripe_not_configured" }, 409);
+  if (outcome === "retry") return c.json({ error: "stripe_error" }, 502);
+  if (outcome === "not_capturable") return rejected(c, id);
+  return c.json({ ok: outcome === "paid", id, outcome });
 });
 
 orders.post("/:id/refund", async (c) => {

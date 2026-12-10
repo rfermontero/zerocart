@@ -4,7 +4,6 @@ import { isOpen, type Hours } from "../rules/hours";
 import { cancelOrders } from "./cancel";
 import { captureOrder } from "./capture";
 
-const EXPIRIES_PER_RUN = 10;
 // Each capture costs a Stripe call and a few queries; five keep the run inside the 50 queries per invocation limit.
 const CAPTURES_PER_RUN = 5;
 
