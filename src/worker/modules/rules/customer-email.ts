@@ -82,9 +82,9 @@ const COPY: Record<Locale, Record<CustomerEvent, { subject: string; body_md: str
 
 const CTA: Record<Locale, string> = { es: "Ver mi pedido", en: "View my order" };
 
-const fail = (message: string): never => {
+function fail(message: string): never {
   throw new RuleInputError(message);
-};
+}
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 export function defaultTemplate(locale: Locale, event: CustomerEvent): Template {

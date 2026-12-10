@@ -41,9 +41,9 @@ export const DEFAULT_BRAND: Brand = {
 
 export class BrandError extends Error {}
 
-const fail = (message: string): never => {
+function fail(message: string): never {
   throw new BrandError(message);
-};
+}
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 // Letters, digits, spaces, commas, quotes and hyphens only: no ; { } < > ( ) or url().
