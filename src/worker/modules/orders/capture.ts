@@ -7,6 +7,10 @@ import { cancelOrders } from "./cancel";
 
 export type CaptureOutcome = "paid" | "cancelled" | "retry" | "not_capturable" | "not_configured";
 
+// Stripe reports a capture that already happened as an error; it is the outcome we wanted.
+const alreadyCaptured = (err: unknown) =>
+  err instanceof Error && (("code" in err && err.code === "charge_already_captured") || /already (been )?captured/i.test(err.message));
+
 const notify = (env: Env, ctx: Pick<ExecutionContext, "waitUntil">, event: "order.paid" | "order.needs_review", id: number) =>
   ctx.waitUntil(emitOrderEvent(env, ctx, event, id).catch(() => {}));
 
@@ -53,7 +57,7 @@ export async function captureOrder(env: Env, ctx: Pick<ExecutionContext, "waitUn
     // The idempotency key makes a repeated run (or a retried click) charge the card only once.
     await stripeRequest(key, "POST", `/payment_intents/${order.stripe_payment_intent}/capture`, undefined, `capture-${id}`);
   } catch (err) {
-    if (err instanceof StripeError && /already captured/i.test(err.message)) return markPaid(env, ctx, id);
+    if (alreadyCaptured(err)) return markPaid(env, ctx, id);
     // Only a refusal is final: an outage or a timeout may work on the next run, and cancelling would lose the sale.
     if (!(err instanceof StripeError) || err.status >= 500) {
       console.error("card capture not completed, retrying later", id, err instanceof Error ? err.message : String(err));

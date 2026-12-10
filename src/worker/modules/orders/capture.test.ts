@@ -68,7 +68,8 @@ describe("cron: charge at opening", () => {
     expect(await row(`SELECT paid_at, capture_at FROM orders WHERE id = ${id}`)).toEqual({ paid_at: expect.any(Number), capture_at: null });
     expect(await row("SELECT series, number, order_id FROM invoices")).toEqual({ series: "F", number: 1, order_id: id });
     expect(await emitted()).toEqual(["order.paid"]);
-    expect(await stock(1)).toBe(2);
+    // The stock was reserved at checkout and stays sold: capturing must not move it.
+    expect(await stock(1)).toBe(3);
   });
 
   it("does nothing while the shop is closed", async () => {
