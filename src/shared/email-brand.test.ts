@@ -55,7 +55,7 @@ describe("resolveBrand", () => {
 
   it("uses the admin logo when the admin set one, including an explicit no-logo", () => {
     expect(resolveBrand({ logo_url: "https://shop.example.com/theme.png" }, {}).logo_url).toBe("https://shop.example.com/theme.png");
-    expect(resolveBrand({ logo_url: "https://shop.example.com/theme.png" }, { logo_image_id: 7, logo_url: null })).toMatchObject({ logo_image_id: 7, logo_url: null });
-    expect(resolveBrand({ logo_url: "https://shop.example.com/theme.png" }, { logo_image_id: null, logo_url: null }).logo_url).toBeNull();
+    expect(resolveBrand({ logo_url: "https://shop.example.com/theme.png" }, { logo_url: "https://shop.example.com/admin.png" }).logo_url).toBe("https://shop.example.com/admin.png");
+    expect(resolveBrand({ logo_url: "https://shop.example.com/theme.png" }, { logo_url: null }).logo_url).toBeNull();
   });
 });

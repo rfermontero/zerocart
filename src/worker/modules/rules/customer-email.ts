@@ -232,7 +232,7 @@ export async function customerMessage(
     locale: settings.locale,
     brand,
     store_name: store.name ?? "",
-    logo_url: brand.logo_image_id ? (base ? `${base}/api/catalog/images/${brand.logo_image_id}/files/w480` : null) : brand.logo_url,
+    logo_url: brand.logo_url,
     order,
     order_url: `${base}${routes.checkout_success}?order=${encodeURIComponent(token)}`,
     invoice_url: extra.invoice ? `${base}/api/checkout/orders/${encodeURIComponent(token)}/invoice` : null,

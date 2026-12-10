@@ -101,6 +101,7 @@ build.post("/theme-schema", buildToken, BODY_LIMIT, async (c) => {
   const schema = parseSchema(await readJson(c));
   await setSetting(c.env.DB, "theme.schema", { settings: schema.settings, sections: schema.sections });
   await setSetting(c.env.DB, "theme.product_fields", schema.product_fields);
+  await setSetting(c.env.DB, "theme.email_brand", schema.email);
   return c.json({ ok: true });
 });
 
