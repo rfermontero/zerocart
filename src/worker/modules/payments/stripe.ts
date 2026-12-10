@@ -3,7 +3,12 @@ const API = "https://api.stripe.com/v1";
 const TOLERANCE_SECONDS = 300;
 const encoder = new TextEncoder();
 
-export class StripeError extends Error {}
+// `status` separates a refusal from an outage: a 4xx will not work on a retry, a 5xx or a timeout may.
+export class StripeError extends Error {
+  constructor(message: string, readonly status = 0) {
+    super(message);
+  }
+}
 
 // Nested objects and arrays become Stripe's bracket notation: line_items[0][price_data][currency]=eur.
 export function formEncode(params: object): string {
@@ -38,7 +43,7 @@ export async function stripeRequest<T>(
   if (!res.ok) {
     const message = data.error?.message ?? `Stripe returned ${res.status}`;
     console.error("stripe request failed", method, path, res.status, message);
-    throw new StripeError(message);
+    throw new StripeError(message, res.status);
   }
   return data as T;
 }
