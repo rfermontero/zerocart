@@ -87,6 +87,7 @@ export function withAgeGate(html: string, store: Record<string, unknown>): strin
 
 // zc.js clears the cart on this route after a paid order.
 export function withSuccessRoute(html: string, route: string): string {
+  if (!/<html\b[^>]*>/i.test(html)) throw new Error("the layout has no <html>");
   const value = xml(route).replace(/"/g, "&quot;");
   return html.replace(/<html\b([^>]*)>/i, (_, attrs: string) => `<html${attrs} data-zc-success="${value}">`);
 }

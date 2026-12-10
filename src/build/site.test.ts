@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildSite, inlineScripts } from "./site";
+import { buildSite, inlineScripts, withSuccessRoute } from "./site";
 
 const fixture = (...parts: string[]) => join(import.meta.dirname, "../../test/fixtures", ...parts);
 let dir: string;
@@ -213,7 +213,14 @@ describe("pages and the age gate", () => {
 
   it("marks the html element when the age gate is on", async () => {
     await build((d) => (d.settings.store = { ...d.settings.store, age_gate: true, min_age: 21 }));
-    expect(await html("")).toContain('<html lang="es" data-zc-age-gate="1" data-zc-min-age="21">');
+    const tag = await html("");
+    expect(tag).toContain('<html lang="es"');
+    expect(tag).toContain('data-zc-age-gate="1"');
+    expect(tag).toContain('data-zc-min-age="21"');
+  });
+
+  it("refuses to tag a layout without an html element", () => {
+    expect(() => withSuccessRoute("<body></body>", "/checkout/success")).toThrow("the layout has no <html>");
   });
 
   it("tells zc.js the checkout success route, default or customised", async () => {
