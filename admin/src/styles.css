@@ -286,7 +286,7 @@ fieldset > button {
 
 fieldset > .variant-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 88px;
   gap: var(--s2) var(--s3);
   align-items: center;
 }
