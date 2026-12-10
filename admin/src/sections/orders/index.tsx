@@ -90,8 +90,10 @@ export default function Section() {
               {list.orders.map((o) => (
                 <tr key={o.id}>
                   <td>
-                    <button type="button" class="link-button" onClick={() => open(o.id)}>{o.number}</button>
-                    {o.after_hours ? <> <span class="badge tone-warning">{t("orders.afterHours")}</span></> : null}
+                    <span class="inline-cell">
+                      <button type="button" class="link-button" onClick={() => open(o.id)}>{o.number}</button>
+                      {o.after_hours ? <span class="badge tone-warning">{t("orders.afterHours")}</span> : null}
+                    </span>
                   </td>
                   <td>{o.customer_name}</td>
                   <td><span class={badge(o.status)}>{t(`orders.status.${o.status}`)}</span></td>

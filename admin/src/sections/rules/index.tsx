@@ -107,30 +107,30 @@ export default function Section() {
         </p>
       )}
       <div class="table-wrap"><table>
-        <thead>
-          <tr>
-            <th>{t("rules.event")}</th>
-            <th>{t("rules.action")}</th>
-            <th>{t("rules.enabled")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rules.map((rule) => (
-            <tr key={rule.id}>
-              <td>{rule.event}</td>
-              <td>{rule.action}</td>
-              <td><span class={`badge ${rule.enabled ? "tone-success" : ""}`}>{rule.enabled ? t("rules.enabled") : t("rules.disabled")}</span></td>
-              <td class="num">
-                <div class="actions">
-                  <button type="button" class="btn-ghost btn-sm" onClick={() => setForm(toForm(rule))}>{t("rules.edit")}</button>
-                  <button type="button" class="btn-ghost btn-sm" onClick={() => test(rule)}>{t("rules.test")}</button>
-                  <button type="button" class="btn-ghost btn-sm btn-danger" onClick={() => remove(rule)}>{t("rules.delete")}</button>
-                </div>
-              </td>
+          <thead>
+            <tr>
+              <th>{t("rules.event")}</th>
+              <th>{t("rules.action")}</th>
+              <th>{t("rules.enabled")}</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
+          </thead>
+          <tbody>
+            {rules.map((rule) => (
+              <tr key={rule.id}>
+                <td>{rule.event}</td>
+                <td>{rule.action}</td>
+                <td><span class={`badge ${rule.enabled ? "tone-success" : ""}`}>{rule.enabled ? t("rules.enabled") : t("rules.disabled")}</span></td>
+                <td class="num">
+                  <div class="actions">
+                    <button type="button" class="btn-ghost btn-sm" onClick={() => setForm(toForm(rule))}>{t("rules.edit")}</button>
+                    <button type="button" class="btn-ghost btn-sm" onClick={() => test(rule)}>{t("rules.test")}</button>
+                    <button type="button" class="btn-ghost btn-sm btn-danger" onClick={() => remove(rule)}>{t("rules.delete")}</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
       </table></div>
 
       <form onSubmit={save}>
@@ -199,30 +199,30 @@ export default function Section() {
         <p class="empty">{t("rules.none")}</p>
       ) : (
         <div class="table-wrap"><table>
-          <thead>
-            <tr>
-              <th>{t("rules.col.order")}</th>
-              <th>{t("rules.event")}</th>
-              <th>{t("rules.action")}</th>
-              <th>{t("rules.col.status")}</th>
-              <th>{t("rules.col.attempts")}</th>
-              <th>{t("rules.col.error")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((run) => (
-              <tr key={run.id}>
-                <td>#{run.order_id}</td>
-                <td>{run.event}</td>
-                <td>{run.action ?? "–"}</td>
-                <td>{run.status}</td>
-                <td>{run.attempts}</td>
-                <td>{run.last_error ?? ""}</td>
-                <td>{run.status === "failed" && <button type="button" class="btn-sm" onClick={() => retry(run)}>{t("rules.retry")}</button>}</td>
+            <thead>
+              <tr>
+                <th>{t("rules.col.order")}</th>
+                <th>{t("rules.event")}</th>
+                <th>{t("rules.action")}</th>
+                <th>{t("rules.col.status")}</th>
+                <th>{t("rules.col.attempts")}</th>
+                <th>{t("rules.col.error")}</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
+            </thead>
+            <tbody>
+              {runs.map((run) => (
+                <tr key={run.id}>
+                  <td>#{run.order_id}</td>
+                  <td>{run.event}</td>
+                  <td>{run.action ?? "–"}</td>
+                  <td>{run.status}</td>
+                  <td>{run.attempts}</td>
+                  <td>{run.last_error ?? ""}</td>
+                  <td>{run.status === "failed" && <button type="button" class="btn-sm" onClick={() => retry(run)}>{t("rules.retry")}</button>}</td>
+                </tr>
+              ))}
+            </tbody>
         </table></div>
       )}
     </div>

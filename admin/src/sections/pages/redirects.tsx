@@ -37,14 +37,14 @@ export default function Redirects() {
       {message && <p role="status">{message}</p>}
       {list.length === 0 && <p class="empty">{t("pages.redirects.empty")}</p>}
       {list.length > 0 && (
-      <ul>
-        {list.map((r) => (
-          <li key={r.from_path}>
-            {r.from_path} → {r.to_path} <small>{t(`pages.redirects.${r.source}`)}</small>{" "}
-            <button type="button" class="btn-danger btn-sm" onClick={() => remove(r.from_path)}>{t("pages.delete")}</button>
-          </li>
-        ))}
-      </ul>
+        <ul>
+          {list.map((r) => (
+            <li key={r.from_path}>
+              {r.from_path} → {r.to_path} <small>{t(`pages.redirects.${r.source}`)}</small>{" "}
+              <button type="button" class="btn-danger btn-sm" onClick={() => remove(r.from_path)}>{t("pages.delete")}</button>
+            </li>
+          ))}
+        </ul>
       )}
       <form class="row" onSubmit={add}>
         <input aria-label={t("pages.redirects.from")} placeholder="/viejo" value={from} onInput={(e) => setFrom((e.target as HTMLInputElement).value)} required />{" "}

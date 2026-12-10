@@ -67,15 +67,15 @@ export default function Pages() {
       </p>
       {list.length === 0 && <p class="empty">{t("pages.empty")}</p>}
       {list.length > 0 && (
-      <ul>
-        {list.map((p) => (
-          <li key={p.id}>
-            {p.title} <small>/{p.slug} · {t(`pages.status.${p.status}`)}</small>{" "}
-            <button type="button" class="btn-sm" onClick={() => setCurrent(p)}>{t("pages.edit")}</button>{" "}
-            <button type="button" class="btn-danger btn-sm" onClick={() => remove(p.id)}>{t("pages.delete")}</button>
-          </li>
-        ))}
-      </ul>
+        <ul>
+          {list.map((p) => (
+            <li key={p.id}>
+              {p.title} <small>/{p.slug} · {t(`pages.status.${p.status}`)}</small>{" "}
+              <button type="button" class="btn-sm" onClick={() => setCurrent(p)}>{t("pages.edit")}</button>{" "}
+              <button type="button" class="btn-danger btn-sm" onClick={() => remove(p.id)}>{t("pages.delete")}</button>
+            </li>
+          ))}
+        </ul>
       )}
       {current && (
         <form onSubmit={save}>

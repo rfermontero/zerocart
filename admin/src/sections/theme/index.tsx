@@ -133,7 +133,7 @@ export default function Section() {
         {sections.map((section, index) => (
           <fieldset key={index}>
             <legend>{sectionSchema(section.type)?.label ?? section.type}</legend>
-            <div>
+            <div class="actions">
             <select value={section.type} onChange={(e) => updateSection(index, { type: e.currentTarget.value, settings: {} })}>
               {schema.sections.map((s) => (
                 <option key={s.type} value={s.type}>
