@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../../i18n";
+import { Loading } from "../../shell";
 import { type Category, call, errorText } from "./api";
 
 type Draft = Omit<Category, "id" | "parent_id" | "description" | "seo_title" | "seo_description" | "position"> & {
@@ -33,7 +34,7 @@ const toPayload = (d: Draft) => ({
 });
 
 export function CategoriesView() {
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[] | null>(null);
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [error, setError] = useState("");
 
@@ -46,7 +47,7 @@ export function CategoriesView() {
     return (
       <CategoryForm
         id={editing}
-        categories={categories}
+        categories={categories ?? []}
         onDone={() => {
           setEditing(null);
           load();
@@ -57,30 +58,38 @@ export function CategoriesView() {
 
   return (
     <section>
-      <button type="button" onClick={() => setEditing("new")}>{t("catalog.category.new")}</button>
+      <div class="toolbar">
+        <button type="button" class="btn-primary" onClick={() => setEditing("new")}>{t("catalog.category.new")}</button>
+      </div>
       {error && <p role="alert">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>{t("catalog.category.name")}</th>
-            <th>{t("catalog.category.slug")}</th>
-            <th>{t("catalog.category.parent")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {categories.map((c) => (
-            <tr key={c.id}>
-              <td>{c.name}</td>
-              <td>{c.slug}</td>
-              <td>{categories.find((p) => p.id === c.parent_id)?.name ?? ""}</td>
-              <td>
-                <button type="button" onClick={() => setEditing(c.id)}>{t("catalog.edit")}</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {!categories && !error && <Loading />}
+      {categories && categories.length === 0 && <p class="empty">{t("catalog.empty.categories")}</p>}
+      {categories && categories.length > 0 && (
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("catalog.category.name")}</th>
+                <th>{t("catalog.category.slug")}</th>
+                <th>{t("catalog.category.parent")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {categories.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.name}</td>
+                  <td>{c.slug}</td>
+                  <td>{categories.find((p) => p.id === c.parent_id)?.name ?? ""}</td>
+                  <td class="num">
+                    <button type="button" class="btn-ghost btn-sm" onClick={() => setEditing(c.id)}>{t("catalog.edit")}</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -151,9 +160,11 @@ function CategoryForm({ id, categories, onDone }: { id: number | "new"; categori
         <textarea maxLength={500} value={draft.seo_description} onInput={(e) => update({ seo_description: e.currentTarget.value })} />
       </label>
       {error && <p role="alert">{error}</p>}
-      <button type="submit">{t("catalog.save")}</button>
-      <button type="button" onClick={onDone}>{t("catalog.back")}</button>
-      {id !== "new" && <button type="button" onClick={remove}>{t("catalog.delete")}</button>}
+      <div class="actions">
+        <button type="submit" class="btn-primary">{t("catalog.save")}</button>
+        <button type="button" onClick={onDone}>{t("catalog.back")}</button>
+        {id !== "new" && <button type="button" class="btn-danger" onClick={remove}>{t("catalog.delete")}</button>}
+      </div>
     </form>
   );
 }

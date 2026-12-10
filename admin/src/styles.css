@@ -318,8 +318,22 @@ p:has(> input) {
   gap: var(--s3) var(--s4);
 }
 
-fieldset > div > * {
+fieldset > div > *,
+p > * {
   min-width: 0;
+}
+
+fieldset > div > :is(input, select),
+p > :is(input, select),
+form.row > :is(input, select) {
+  flex: 1 1 160px;
+  width: auto;
+}
+
+.thumb {
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  object-fit: cover;
 }
 
 .actions {
