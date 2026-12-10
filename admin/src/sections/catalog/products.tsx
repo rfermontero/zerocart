@@ -278,12 +278,19 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
 
       <fieldset>
         <legend>{t("catalog.variants")}</legend>
+        <div class="variant-row variant-head" aria-hidden="true">
+          <span>{t("catalog.variant.col.sku")}</span>
+          <span>{t("catalog.variant.col.options")}</span>
+          <span>{t("catalog.variant.col.price")}</span>
+          <span>{t("catalog.variant.col.stock")}</span>
+          <span />
+        </div>
         {draft.variants.map((v, i) => (
-          <div key={v.id ?? `new-${i}`}>
-            <input placeholder={t("catalog.variant.sku")} value={v.sku} onInput={(e) => updateVariant(i, { sku: e.currentTarget.value })} />
-            <input placeholder={t("catalog.variant.options")} value={v.options} onInput={(e) => updateVariant(i, { options: e.currentTarget.value })} />
-            <input type="number" min="0" step="0.01" placeholder={t("catalog.variant.price")} value={v.price} onInput={(e) => updateVariant(i, { price: e.currentTarget.value })} />
-            <input type="number" min="0" placeholder={t("catalog.variant.stock")} value={v.stock} onInput={(e) => updateVariant(i, { stock: e.currentTarget.value })} />
+          <div class="variant-row" key={v.id ?? `new-${i}`}>
+            <input aria-label={t("catalog.variant.col.sku")} placeholder={t("catalog.variant.sku")} value={v.sku} onInput={(e) => updateVariant(i, { sku: e.currentTarget.value })} />
+            <input aria-label={t("catalog.variant.col.options")} placeholder={t("catalog.variant.options")} value={v.options} onInput={(e) => updateVariant(i, { options: e.currentTarget.value })} />
+            <input type="number" min="0" step="0.01" aria-label={t("catalog.variant.col.price")} placeholder={t("catalog.variant.price")} value={v.price} onInput={(e) => updateVariant(i, { price: e.currentTarget.value })} />
+            <input type="number" min="0" aria-label={t("catalog.variant.col.stock")} placeholder={t("catalog.variant.stock")} value={v.stock} onInput={(e) => updateVariant(i, { stock: e.currentTarget.value })} />
             <button type="button" class="btn-danger" onClick={() => update({ variants: draft.variants.filter((_, j) => j !== i) })}>{t("catalog.delete")}</button>
           </div>
         ))}

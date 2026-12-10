@@ -150,7 +150,7 @@ export default function Section() {
             {detail.order.status === "awaiting_payment" && <button class="btn-primary" onClick={() => act("mark-paid")}>{t("orders.markPaid")}</button>}
             {detail.order.status === "paid" && (
               <>
-                <input placeholder={t("orders.trackingPlaceholder")} value={tracking} onInput={(e) => setTracking((e.target as HTMLInputElement).value)} />{" "}
+                <input aria-label={t("orders.trackingPlaceholder")} placeholder={t("orders.trackingPlaceholder")} value={tracking} onInput={(e) => setTracking((e.target as HTMLInputElement).value)} />{" "}
                 <button class="btn-primary" onClick={() => act("mark-shipped", { tracking: tracking || undefined })}>{t("orders.markShipped")}</button>
               </>
             )}{" "}

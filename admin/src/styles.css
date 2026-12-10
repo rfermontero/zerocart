@@ -284,6 +284,22 @@ fieldset > button {
   justify-self: start;
 }
 
+fieldset > .variant-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--s2) var(--s3);
+  align-items: center;
+}
+
+fieldset > .variant-row > input {
+  width: 100%;
+}
+
+fieldset > .variant-head {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
 p > small {
   flex-basis: 100%;
 }
@@ -793,6 +809,16 @@ p[role="alert"] {
 
   .content {
     padding-top: var(--s6);
+  }
+}
+
+@media (max-width: 640px) {
+  fieldset > .variant-head {
+    display: none;
+  }
+
+  fieldset > .variant-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 

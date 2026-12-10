@@ -52,5 +52,9 @@
   "catalog.component.add": "Add component",
   "catalog.component.qty": "Quantity",
   "catalog.empty.products": "No products yet.",
-  "catalog.empty.categories": "No categories yet."
+  "catalog.empty.categories": "No categories yet.",
+  "catalog.variant.col.sku": "SKU",
+  "catalog.variant.col.options": "Options",
+  "catalog.variant.col.price": "Price",
+  "catalog.variant.col.stock": "Stock"
 }
