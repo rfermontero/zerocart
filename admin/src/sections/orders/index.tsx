@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../../api";
 import { t } from "../../i18n";
+import { Loading } from "../../shell";
 
 const STATUSES = ["awaiting_payment", "paid", "shipped", "cancelled", "refunded", "needs_review", "pending"];
 
@@ -12,6 +13,17 @@ type Detail = {
 };
 
 const money = (cents: number, currency: string) => `${(cents / 100).toFixed(2)} ${currency}`;
+
+const TONE: Record<string, string> = {
+  paid: "tone-success",
+  shipped: "tone-success",
+  awaiting_payment: "tone-warning",
+  pending: "tone-warning",
+  needs_review: "tone-warning",
+  cancelled: "tone-danger",
+  refunded: "tone-danger",
+};
+const badge = (status: string) => `badge ${TONE[status] ?? ""}`;
 
 export default function Section() {
   const [status, setStatus] = useState("");
@@ -54,33 +66,41 @@ export default function Section() {
 
   return (
     <div>
-      <h2>{t("orders.title")}</h2>
-      <label>
-        {t("orders.filter")}{" "}
-        <select value={status} onChange={(e) => { setStatus((e.target as HTMLSelectElement).value); setPage(1); }}>
-          <option value="">{t("orders.all")}</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>{t(`orders.status.${s}`)}</option>
-          ))}
-        </select>
-      </label>
-      {error && <p role="alert">{error}</p>}
-      {list && (
-        <table>
-          <thead>
-            <tr><th>{t("orders.number")}</th><th>{t("orders.customer")}</th><th>{t("orders.status")}</th><th>{t("orders.total")}</th></tr>
-          </thead>
-          <tbody>
-            {list.orders.map((o) => (
-              <tr key={o.id} onClick={() => open(o.id)} style={{ cursor: "pointer" }}>
-                <td>{o.number}{o.after_hours ? " ⏰" : ""}</td>
-                <td>{o.customer_name}</td>
-                <td>{t(`orders.status.${o.status}`)}</td>
-                <td>{money(o.total_cents, o.currency)}</td>
-              </tr>
+      <div class="toolbar">
+        <label>
+          {t("orders.filter")}
+          <select value={status} onChange={(e) => { setStatus((e.target as HTMLSelectElement).value); setPage(1); }}>
+            <option value="">{t("orders.all")}</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>{t(`orders.status.${s}`)}</option>
             ))}
-          </tbody>
-        </table>
+          </select>
+        </label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!list && !error && <Loading />}
+      {list && list.orders.length === 0 && <p class="empty">{t("orders.empty")}</p>}
+      {list && list.orders.length > 0 && (
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>{t("orders.number")}</th><th>{t("orders.customer")}</th><th>{t("orders.status")}</th><th class="num">{t("orders.total")}</th></tr>
+            </thead>
+            <tbody>
+              {list.orders.map((o) => (
+                <tr key={o.id}>
+                  <td>
+                    <button type="button" class="link-button" onClick={() => open(o.id)}>{o.number}</button>
+                    {o.after_hours ? <> <span class="badge tone-warning">{t("orders.afterHours")}</span></> : null}
+                  </td>
+                  <td>{o.customer_name}</td>
+                  <td><span class={badge(o.status)}>{t(`orders.status.${o.status}`)}</span></td>
+                  <td class="num">{money(o.total_cents, o.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {list && (
         <p>
@@ -90,8 +110,8 @@ export default function Section() {
         </p>
       )}
       {detail && (
-        <section>
-          <h3>{detail.order.number} · {t(`orders.status.${detail.order.status}`)}</h3>
+        <section class="card">
+          <h2>{detail.order.number} <span class={badge(detail.order.status)}>{t(`orders.status.${detail.order.status}`)}</span></h2>
           <p>{detail.order.customer_name} · {detail.order.email} · {detail.order.phone}</p>
           <p>
             {detail.order.shipping && [detail.order.shipping.line1, detail.order.shipping.line2, detail.order.shipping.postal_code, detail.order.shipping.city, detail.order.shipping.country].filter(Boolean).join(", ")}
@@ -107,7 +127,7 @@ export default function Section() {
           {detail.order.tracking && <p>{t("orders.tracking")}: {detail.order.tracking}</p>}
           {detail.order.payment_method === "stripe" && detail.order.stripe_payment_intent && <p>{t("orders.stripe.payment")}: {detail.order.stripe_payment_intent}</p>}
           {detail.order.payment_method === "stripe" && ["paid", "shipped", "needs_review"].includes(detail.order.status) && (
-            <p><button onClick={() => confirm(t("orders.stripe.confirmRefund")) && act("refund")}>{t("orders.stripe.refund")}</button></p>
+            <p><button class="btn-danger" onClick={() => confirm(t("orders.stripe.confirmRefund")) && act("refund")}>{t("orders.stripe.refund")}</button></p>
           )}
           {invoice ? (
             <p><a href={`/api/invoices/${invoice.id}/html`} target="_blank" rel="noopener">{t("orders.invoice.view")} {invoice.number}</a></p>
@@ -127,15 +147,15 @@ export default function Section() {
             )
           )}
           <p>
-            {detail.order.status === "awaiting_payment" && <button onClick={() => act("mark-paid")}>{t("orders.markPaid")}</button>}
+            {detail.order.status === "awaiting_payment" && <button class="btn-primary" onClick={() => act("mark-paid")}>{t("orders.markPaid")}</button>}
             {detail.order.status === "paid" && (
               <>
                 <input placeholder={t("orders.trackingPlaceholder")} value={tracking} onInput={(e) => setTracking((e.target as HTMLInputElement).value)} />{" "}
-                <button onClick={() => act("mark-shipped", { tracking: tracking || undefined })}>{t("orders.markShipped")}</button>
+                <button class="btn-primary" onClick={() => act("mark-shipped", { tracking: tracking || undefined })}>{t("orders.markShipped")}</button>
               </>
             )}{" "}
             {["awaiting_payment", "paid"].includes(detail.order.status) && (
-              <button onClick={() => confirm(t("orders.confirmCancel")) && act("cancel")}>{t("orders.cancel")}</button>
+              <button class="btn-danger" onClick={() => confirm(t("orders.confirmCancel")) && act("cancel")}>{t("orders.cancel")}</button>
             )}
           </p>
           <p>

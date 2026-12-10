@@ -78,7 +78,7 @@ export default function StripeSettings() {
         </p>
       </fieldset>
       <p>
-        <button onClick={save}>{t("payments.stripe.save")}</button>{" "}
+        <button class="btn-primary" onClick={save}>{t("payments.stripe.save")}</button>{" "}
         <button onClick={test}>{t("payments.stripe.test")}</button>
       </p>
     </div>
