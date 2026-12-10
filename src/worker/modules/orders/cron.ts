@@ -4,10 +4,7 @@ import { isOpen, type Hours } from "../rules/hours";
 import { cancelOrders } from "./cancel";
 import { captureOrder } from "./capture";
 
-// Each capture costs a Stripe call and a few queries; five keep the run inside the 50 queries per invocation limit.
 const CAPTURES_PER_RUN = 5;
-
-// Keeps each run to a handful of queries, well inside the 50 queries per invocation limit.
 export async function runOrderCron(env: Env, ctx: Pick<ExecutionContext, "waitUntil">): Promise<void> {
   const now = Date.now();
   const { results } = await env.DB.prepare(
