@@ -8,6 +8,9 @@ import { runAction } from "./queue";
 const withEnv = (overrides: Partial<Env> = {}): Env => ({ ...env, RESEND_API_KEY: "re_test", ...overrides });
 const sent = () => vi.mocked(globalThis.fetch).mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string) as Record<string, string | string[]>);
 
+const number = async (orderId: number) =>
+  (await env.DB.prepare("SELECT number FROM orders WHERE id = ?").bind(orderId).first<{ number: string }>())!.number;
+
 async function customerRun(orderId: number, event = "order.paid"): Promise<number> {
   const { meta } = await env.DB.prepare(
     "INSERT INTO action_runs (order_id, rule_id, kind, event, status, attempts, created_at, updated_at) VALUES (?, NULL, 'customer_email', ?, 'queued', 0, 1, 1)",
@@ -34,7 +37,7 @@ describe("customer email delivery", () => {
     const [payload] = sent();
     expect(vi.mocked(globalThis.fetch).mock.calls[0][0]).toBe("https://api.resend.com/emails");
     expect(payload).toMatchObject({ from: "tienda@pedidos.example.com", to: ["buyer@example.com"], subject: "Pago recibido: pedido ZC-0001" });
-    expect(payload.html).toContain("<table");
+    expect(payload.html).toContain("Bodega Ejemplo");
     expect(payload.text).toContain("Ver tu pedido: https://tienda.example.com/checkout/success?order=tok");
     expect(await runRow(env.DB, runId)).toMatchObject({ status: "sent", attempts: 1 });
   });
@@ -50,9 +53,9 @@ describe("customer email delivery", () => {
   it("adds manual payment instructions only for a manual method", async () => {
     await setSetting(env.DB, "payments.manual", [{ id: "bank", name: "Transferencia", instructions_md: "IBAN **ES00** ref {{ order.number }}", surcharge_cents: 0, enabled: true }]);
     const manual = await insertOrder(env.DB);
-    await env.DB.prepare("UPDATE orders SET payment_method = 'bank' WHERE id = ?").bind(manual).run();
+    await env.DB.prepare("UPDATE orders SET payment_method = 'bank', public_token = 'tok' WHERE id = ?").bind(manual).run();
     await runAction(withEnv(), await customerRun(manual, "order.awaiting_payment"), 1);
-    expect(sent()[0].text).toContain("IBAN ES00 ref ZC-0001");
+    expect(sent()[0].text).toContain(`IBAN ES00 ref ${await number(manual)}`);
 
     const card = await insertOrder(env.DB);
     await runAction(withEnv(), await customerRun(card, "order.awaiting_payment"), 1);
@@ -75,10 +78,11 @@ describe("customer email delivery", () => {
     await setSetting(env.DB, "theme.email_brand", { colors: { accent: "#c9a227" }, logo_url: "https://tienda.example.com/assets/logo.abc.png" });
     await setSetting(env.DB, "email.customer", { locale: "en", brand: { colors: { accent: "#101010" } }, events: {} });
     const orderId = await insertOrder(env.DB);
+    await env.DB.prepare("UPDATE orders SET public_token = 'tok' WHERE id = ?").bind(orderId).run();
     await runAction(withEnv(), await customerRun(orderId), 1);
     const html = sent()[0].html as string;
     expect(html).toContain("#101010");
     expect(html).toContain('src="https://tienda.example.com/assets/logo.abc.png"');
-    expect(sent()[0].subject).toBe("Payment received: order ZC-0001");
+    expect(sent()[0].subject).toBe(`Payment received: order ${await number(orderId)}`);
   });
 });
