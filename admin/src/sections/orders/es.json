@@ -32,5 +32,8 @@
   "orders.invoice.view": "Factura",
   "orders.invoice.issue": "Emitir factura",
   "orders.empty": "Todavía no hay pedidos.",
-  "orders.afterHours": "Fuera de horario"
+  "orders.afterHours": "Fuera de horario",
+  "orders.status.awaiting_capture": "Cobro programado",
+  "orders.capture.at": "Cobro el",
+  "orders.capture.now": "Cobrar ahora"
 }

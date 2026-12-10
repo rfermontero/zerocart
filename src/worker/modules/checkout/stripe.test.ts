@@ -135,3 +135,51 @@ describe("POST /api/checkout with Stripe", () => {
     expect(body.methods).toContainEqual({ id: "stripe", name: "Card", surcharge_cents: 0 });
   });
 });
+
+describe("charge at opening", () => {
+  // 00:30 in Madrid on 10 Dec 2026: outside the 08:00-22:00 window.
+  const afterHours = new Date("2026-12-09T23:30:00Z");
+  const inHours = new Date("2026-12-09T10:00:00Z");
+  const at = (d: Date) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(d);
+  };
+  const captureAt = async () => (await row<{ capture_at: number | null }>("SELECT capture_at FROM orders"))!.capture_at;
+
+  beforeEach(async () => {
+    await setSetting(env.DB, "hours", { open: "08:00", close: "22:00", tz: "Europe/Madrid" });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("asks Stripe for a manual capture and records the next opening", async () => {
+    at(afterHours);
+    expect((await post(order())).status).toBe(201);
+    expect(sessionBody()).toContain("payment_intent_data[capture_method]=manual");
+    expect(sessionBody()).toContain("payment_intent_data[statement_descriptor]=ZEROCART");
+    // 08:00 Madrid (CET) on 10 Dec 2026.
+    expect(await captureAt()).toBe(Date.parse("2026-12-10T07:00:00Z"));
+  });
+
+  it("leaves the capture automatic inside the window", async () => {
+    at(inHours);
+    expect((await post(order())).status).toBe(201);
+    expect(sessionBody()).not.toContain("capture_method");
+    expect(await captureAt()).toBeNull();
+  });
+
+  it("keeps the capture automatic when no handling hours are set", async () => {
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'hours'").run();
+    at(afterHours);
+    await post(order());
+    expect(sessionBody()).not.toContain("capture_method");
+    expect(await captureAt()).toBeNull();
+  });
+
+  it("does not schedule a capture for a manual method outside the hours", async () => {
+    await setSetting(env.DB, "payments.manual", [{ id: "transfer", name: "Bank transfer", instructions_md: "", surcharge_cents: 0, enabled: true }]);
+    at(afterHours);
+    expect((await post(order({ method_id: "transfer" }))).status).toBe(201);
+    expect(calls).toHaveLength(0);
+    expect(await captureAt()).toBeNull();
+  });
+});

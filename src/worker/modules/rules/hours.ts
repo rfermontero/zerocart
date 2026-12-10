@@ -38,6 +38,10 @@ export function secondsUntilOpen(date: Date, hours: Hours): number {
   return Math.min(seconds, MAX_DELAY_SECONDS);
 }
 
+// Epoch ms of the next opening. The 12 h cap above only makes it early: the cron captures while the shop is open,
+// so a capture_at before the real opening is never acted on ahead of time.
+export const nextOpening = (date: Date, hours: Hours): number => date.getTime() + secondsUntilOpen(date, hours) * 1000;
+
 // 0 when no window is set or it cannot be evaluated: sending now beats losing the notification.
 export async function secondsUntilStoreOpens(db: D1Database): Promise<number> {
   try {

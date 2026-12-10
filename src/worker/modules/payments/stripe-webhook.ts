@@ -55,13 +55,27 @@ async function apply(c: Context<AppEnv>, event: StripeEvent) {
   const o = event.data.object;
   switch (event.type) {
     case "checkout.session.completed": {
-      if (o.payment_status !== "paid" && o.payment_status !== "no_payment_required") return;
+      if (o.payment_status !== "paid" && o.payment_status !== "no_payment_required" && o.payment_status !== "unpaid") return;
       const details = o.customer_details ?? {};
       const shipping = o.collected_information?.shipping_details ?? o.shipping_details ?? null;
       const a = shipping?.address;
       const address = a
         ? JSON.stringify({ line1: a.line1 ?? "", line2: a.line2 ?? "", city: a.city ?? "", postal_code: a.postal_code ?? "", province: a.state ?? "", country: a.country ?? "" })
         : null;
+      // Manual capture (after hours): the card is authorized but not charged, so the order waits for the cron to
+      // capture it at opening. No paid transition, no invoice, and the stock stays reserved.
+      if (o.payment_status === "unpaid") {
+        if (!o.payment_intent) return;
+        await db
+          .prepare(
+            `UPDATE orders SET status = 'awaiting_capture', stripe_payment_intent = ?, email = ?, customer_name = ?, phone = ?,
+               shipping = ?, stripe_session_id = ?
+             WHERE (stripe_session_id = ? OR id = ?) AND status = 'pending'`,
+          )
+          .bind(o.payment_intent, details.email ?? o.customer_email ?? null, details.name ?? shipping?.name ?? null, details.phone ?? null, address, o.id, o.id, orderIdOf(o))
+          .run();
+        return;
+      }
       // A session paid after its order was cancelled (stock released) still counts as money received: review it.
       const target = await db
         .prepare("SELECT id, status, total_cents FROM orders WHERE (stripe_session_id = ? OR id = ?) AND status IN ('pending', 'cancelled')")

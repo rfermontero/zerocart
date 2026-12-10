@@ -104,9 +104,9 @@ describe("checkout.session.completed", () => {
     expect(await emitted()).toEqual(["order.paid"]);
   });
 
-  it("ignores a session that is not paid yet", async () => {
+  it("ignores a completed session with no payment intent to capture", async () => {
     const id = await stripeOrder("pending", "cs_1");
-    await send(evt("unpaid", "checkout.session.completed", paidSession({ payment_status: "unpaid" })));
+    await send(evt("unpaid", "checkout.session.completed", paidSession({ payment_status: "unpaid", payment_intent: null })));
     expect((await orderRow(id))!.status).toBe("pending");
     expect(await emitted()).toEqual([]);
   });
@@ -124,6 +124,51 @@ describe("checkout.session.completed", () => {
   it("does nothing for a session it does not know", async () => {
     expect((await send(evt("unknown", "checkout.session.completed", paidSession({ id: "cs_none" })))).status).toBe(200);
     expect(await emitted()).toEqual([]);
+  });
+});
+
+describe("checkout.session.completed with a manual capture (after hours)", () => {
+  const unpaid = (over: Record<string, unknown> = {}) => paidSession({ payment_status: "unpaid", payment_intent: "pi_1", ...over });
+
+  it("waits for the capture, keeping the stock reserved and the customer data", async () => {
+    const id = await stripeOrder("pending", "cs_1", { lines: [{ variantId: 1, qty: 2 }] });
+    const reserved = await stock(1);
+    await send(evt("uncaptured", "checkout.session.completed", unpaid()));
+    expect(await orderRow(id)).toMatchObject({
+      status: "awaiting_capture",
+      stripe_payment_intent: "pi_1",
+      email: "buyer@example.com",
+      customer_name: "Ana Buyer",
+      phone: "+34600111222",
+    });
+    expect(await stock(1)).toBe(reserved);
+    expect(await row(`SELECT stock_reserved FROM orders WHERE id = ${id}`)).toEqual({ stock_reserved: 1 });
+  });
+
+  it("does not mark the order paid, emit order.paid or issue an invoice", async () => {
+    await setSetting(env.DB, "invoices", { series: "F", legal_name: "Shop SL", tax_id: "B12345678", address: "Calle 1", footer_note: null });
+    const id = await stripeOrder("pending", "cs_1");
+    await send(evt("uncaptured2", "checkout.session.completed", unpaid()));
+    expect(await row(`SELECT paid_at FROM orders WHERE id = ${id}`)).toEqual({ paid_at: null });
+    expect(await row("SELECT COUNT(*) AS n FROM invoices")).toEqual({ n: 0 });
+    expect(await emitted()).toEqual([]);
+  });
+
+  it("answers a second delivery of the same event as a duplicate and a repeated completed event as a no-op", async () => {
+    const id = await stripeOrder("pending", "cs_1");
+    const body = evt("uncap-dup", "checkout.session.completed", unpaid());
+    await send(body);
+    expect(await (await send(body)).json()).toEqual({ received: true, duplicate: true });
+    await send(evt("uncap-again", "checkout.session.completed", unpaid()));
+    expect((await orderRow(id))!.status).toBe("awaiting_capture");
+    expect(await emitted()).toEqual([]);
+  });
+
+  it("leaves an order pi_1 cannot belong to alone", async () => {
+    // A cancelled order already released its stock: an unfinished authorization is not a reason to hold it again.
+    const id = await stripeOrder("cancelled", "cs_1", { reserved: false });
+    await send(evt("uncap-cancelled", "checkout.session.completed", unpaid()));
+    expect((await orderRow(id))!.status).toBe("cancelled");
   });
 });
 
