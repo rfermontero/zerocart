@@ -216,6 +216,13 @@ describe("pages and the age gate", () => {
     expect(await html("")).toContain('<html lang="es" data-zc-age-gate="1" data-zc-min-age="21">');
   });
 
+  it("tells zc.js the checkout success route, default or customised", async () => {
+    await build(() => {});
+    expect(await html("")).toContain('data-zc-success="/checkout/success"');
+    await build((d) => (d.settings.routes = { checkout_success: "/gracias" }));
+    expect(await html("")).toContain('data-zc-success="/gracias"');
+  });
+
   it("leaves the html element alone when the age gate is off", async () => {
     await build((d) => (d.settings.store = { ...d.settings.store, age_gate: false }));
     expect(await html("")).not.toContain("data-zc-age-gate");

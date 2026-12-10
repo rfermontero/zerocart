@@ -40,4 +40,7 @@ export function stripeRedirect(data: unknown): string | null {
   }
 }
 
-export const isOrderSuccess = (pathname: string, search: string) => pathname === "/checkout/success" && new URLSearchParams(search).has("order");
+// The static host serves dir/index.html, so the browser may arrive with a trailing slash.
+const trimSlash = (path: string) => path.replace(/\/$/, "");
+export const isOrderSuccess = (pathname: string, search: string, successRoute = "/checkout/success") =>
+  trimSlash(pathname) === trimSlash(successRoute) && new URLSearchParams(search).has("order");
