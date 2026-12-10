@@ -10,5 +10,9 @@
   "shell.signInGoogle": "Sign in with Google",
   "shell.logout": "Sign out",
   "shell.error.not_allowed": "This Google account is not an admin of this store.",
-  "shell.error.sign_in_failed": "Sign-in failed. Try again."
+  "shell.error.sign_in_failed": "Sign-in failed. Try again.",
+  "shell.loading": "Loading…",
+  "shell.menu": "Menu",
+  "shell.menu.close": "Close menu",
+  "shell.nav": "Main navigation"
 }

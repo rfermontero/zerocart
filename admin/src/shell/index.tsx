@@ -10,22 +10,54 @@ export function Gate({ children }: { children: (email: string) => ComponentChild
   useEffect(() => {
     api<{ email: string }>("/api/auth/me").then(setMe, () => setMe(null));
   }, []);
-  if (me === undefined) return null;
+  if (me === undefined) return <main class="login"><Loading /></main>;
   return me ? <>{children(me.email)}</> : <Login />;
+}
+
+export function Loading() {
+  return (
+    <div class="loading" aria-live="polite">
+      <span class="spinner" aria-hidden="true" />
+      {t("shell.loading")}
+    </div>
+  );
+}
+
+export function BrandMark() {
+  return (
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <rect width="24" height="24" rx="6" />
+      <path d="M7 8h10l-10 8h10" />
+    </svg>
+  );
+}
+
+export function Brand() {
+  return (
+    <span class="brand">
+      <BrandMark />
+      Zerocart
+    </span>
+  );
 }
 
 function Login() {
   const error = new URLSearchParams(location.search).get("error");
   return (
-    <main>
-      <h1>{t("shell.title")}</h1>
-      {error && SIGN_IN_ERRORS.includes(error) && <p role="alert">{t(`shell.error.${error}`)}</p>}
-      <a href="/api/auth/login/google">{t("shell.signInGoogle")}</a>
+    <main class="login">
+      <div class="login-card">
+        <BrandMark />
+        <h1>{t("shell.title")}</h1>
+        {error && SIGN_IN_ERRORS.includes(error) && <p role="alert">{t(`shell.error.${error}`)}</p>}
+        <a class="btn btn-primary" href="/api/auth/login/google">
+          {t("shell.signInGoogle")}
+        </a>
+      </div>
     </main>
   );
 }
 
-export function Header({ email }: { email: string }) {
+export function Header({ email, navOpen, onMenu }: { email: string; navOpen: boolean; onMenu: () => void }) {
   const logout = async () => {
     try {
       await api("/api/auth/logout", { method: "POST" });
@@ -34,9 +66,15 @@ export function Header({ email }: { email: string }) {
     }
   };
   return (
-    <header>
-      <span>{email}</span>
-      <button type="button" onClick={logout}>
+    <header class="topbar">
+      <button type="button" class="btn-ghost menu-button" aria-controls="admin-nav" aria-expanded={navOpen} onClick={onMenu}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+        {t("shell.menu")}
+      </button>
+      <span class="account">{email}</span>
+      <button type="button" class="btn-ghost" onClick={logout}>
         {t("shell.logout")}
       </button>
     </header>

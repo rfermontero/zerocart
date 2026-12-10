@@ -1,5 +1,4 @@
 {
-  "orders.title": "Orders",
   "orders.filter": "Status",
   "orders.all": "All",
   "orders.number": "Number",
@@ -31,5 +30,7 @@
   "orders.stripe.refund": "Refund via Stripe",
   "orders.stripe.confirmRefund": "Refund the full amount through Stripe?",
   "orders.invoice.view": "Invoice",
-  "orders.invoice.issue": "Issue invoice"
+  "orders.invoice.issue": "Issue invoice",
+  "orders.empty": "No orders yet.",
+  "orders.afterHours": "After hours"
 }

@@ -1,5 +1,4 @@
 {
-  "pages.title": "Páginas",
   "pages.new": "Nueva página",
   "pages.edit": "Editar",
   "pages.delete": "Eliminar",
@@ -19,13 +18,11 @@
   "pages.body": "Contenido (Markdown)",
   "pages.seoTitle": "Título SEO",
   "pages.seoDescription": "Descripción SEO",
-  "pages.redirects.title": "Redirecciones",
   "pages.redirects.from": "Desde",
   "pages.redirects.to": "Hasta",
   "pages.redirects.add": "Añadir redirección",
   "pages.redirects.auto": "automática",
   "pages.redirects.manual": "manual",
-  "pages.menus.title": "Menús",
   "pages.menus.header": "Cabecera",
   "pages.menus.footer": "Pie",
   "pages.menus.label": "Texto",
@@ -37,5 +34,7 @@
   "pages.menus.type.category": "Categoría",
   "pages.menus.type.product": "Producto",
   "pages.legal.seed": "Crear borradores legales",
-  "pages.legal.created": "Se han creado {count} borradores legales. Revísalos antes de publicarlos."
+  "pages.legal.created": "Se han creado {count} borradores legales. Revísalos antes de publicarlos.",
+  "pages.empty": "Todavía no hay páginas.",
+  "pages.redirects.empty": "Todavía no hay redirecciones."
 }

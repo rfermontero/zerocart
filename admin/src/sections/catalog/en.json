@@ -50,5 +50,7 @@
   "catalog.kind.bundle": "Bundle",
   "catalog.components": "Components",
   "catalog.component.add": "Add component",
-  "catalog.component.qty": "Quantity"
+  "catalog.component.qty": "Quantity",
+  "catalog.empty.products": "No products yet.",
+  "catalog.empty.categories": "No categories yet."
 }

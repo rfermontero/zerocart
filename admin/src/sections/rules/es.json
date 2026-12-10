@@ -1,5 +1,4 @@
 {
-  "rules.title": "Reglas de pedidos",
   "rules.new": "Nueva regla",
   "rules.edit": "Editar",
   "rules.save": "Guardar",
@@ -27,5 +26,6 @@
   "rules.col.order": "Pedido",
   "rules.col.status": "Estado",
   "rules.col.attempts": "Intentos",
-  "rules.col.error": "Último error"
+  "rules.col.error": "Último error",
+  "rules.disabled": "Desactivada"
 }

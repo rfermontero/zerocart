@@ -1,3 +1,4 @@
+import "./styles.css";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { t } from "./i18n";
@@ -8,7 +9,7 @@ import Theme from "./sections/theme";
 import Payments from "./sections/payments";
 import Rules from "./sections/rules";
 import Settings from "./sections/settings";
-import { Gate, Header } from "./shell";
+import { Brand, Gate, Header } from "./shell";
 
 const sections = [
   { id: "catalog", label: "nav.catalog", Component: Catalog },
@@ -29,25 +30,44 @@ function currentSection(): SectionId {
 
 function App({ email }: { email: string }) {
   const [active, setActive] = useState<SectionId>(currentSection);
+  const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
-    const onHash = () => setActive(currentSection());
+    const onHash = () => {
+      setActive(currentSection());
+      setNavOpen(false);
+    };
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
   }, []);
-  const { Component } = sections.find((s) => s.id === active)!;
+  const { label, Component } = sections.find((s) => s.id === active)!;
   return (
-    <div>
-      <Header email={email} />
-      <nav>
-        {sections.map((s) => (
-          <a key={s.id} href={`#/${s.id}`} aria-current={s.id === active ? "page" : undefined}>
-            {t(s.label)}
-          </a>
-        ))}
-      </nav>
-      <main>
-        <Component />
-      </main>
+    <div class="app" data-nav={navOpen ? "open" : undefined}>
+      <aside class="sidebar">
+        <div class="sidebar-head">
+          <Brand />
+          <button type="button" class="btn-ghost nav-close" aria-label={t("shell.menu.close")} onClick={() => setNavOpen(false)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <nav class="nav" id="admin-nav" aria-label={t("shell.nav")}>
+          {sections.map((s) => (
+            <a key={s.id} href={`#/${s.id}`} aria-current={s.id === active ? "page" : undefined}>
+              {t(s.label)}
+            </a>
+          ))}
+        </nav>
+      </aside>
+      <div class="workspace">
+        <Header email={email} navOpen={navOpen} onMenu={() => setNavOpen(!navOpen)} />
+        <main class="content">
+          <header class="page-header">
+            <h1>{t(label)}</h1>
+          </header>
+          <Component />
+        </main>
+      </div>
     </div>
   );
 }
