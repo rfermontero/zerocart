@@ -44,3 +44,7 @@ Migrations are applied locally with `npx wrangler d1 migrations apply DB --local
 ## Checkout bot protection
 
 The checkout form is protected by Cloudflare Turnstile. `POST /api/checkout` **fails closed**: without `TURNSTILE_SECRET` it returns 503, and a failed or timed-out siteverify returns 403. Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in production. For local development only, `ZC_INSECURE_SKIP_TURNSTILE=1` skips the check; never set it in production. Per-IP rate limiting is not implemented in v1.
+
+## Charge at opening
+
+When the store sets handling hours (Settings → Store), card orders placed outside that window are **authorized at checkout and captured when the shop opens**, so a night order is not charged at night. Stripe's Checkout Session is created with `capture_method: manual`, the order waits in `awaiting_capture` with its stock reserved, and the cron trigger (`scheduled`) captures it once the shop is open and the recorded `capture_at` has passed: at most 5 per run, paid transition and invoice in the same `batch()`, staying inside the 50 queries per invocation of the free plan. The admin shows "Cobro programado" with the capture time in the store timezone and a **Capture now** button (`POST /api/orders/:id/capture-now`). An authorization Stripe refuses for good releases the stock and leaves the order in `needs_review`; an outage is retried on the next run.

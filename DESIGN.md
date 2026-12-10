@@ -98,6 +98,16 @@ Audience: developers first; non-technical merchants as the final operator.
 - **Order handling hours:** optional window (e.g. 08:00–22:00 Europe/Madrid). Orders placed outside it
   are flagged `after_hours`, the cart and confirmation say when they will be prepared, and chosen order
   rules are delayed until opening (Queues `delaySeconds`).
+- **Charge at opening:** outside the handling hours a card order is **authorized** at checkout and
+  **captured** when the shop opens, so a distance sale that may not be made at night is not charged at
+  night (Madrid Ley 5/2002 art. 30.4 for alcohol). The Checkout Session is created with
+  `payment_intent_data.capture_method = "manual"` and the order records `capture_at` (the next opening,
+  computed in the store timezone and DST-safe). The order then waits in `awaiting_capture` with its stock
+  reserved and without invoice; the cron captures it once the shop is open, marks it `paid` and issues the
+  invoice in the same `batch()` — exactly as a manual "mark as paid" does — and only then emits
+  `order.paid`. An authorization Stripe refuses for good (expired card hold, dead intent) releases the stock
+  through the cancel path and leaves the order in `needs_review`, while an outage is retried on the next
+  run. The admin shows "Cobro programado" with the capture time and can charge immediately.
 - **v1 features:** categories, variants (size/colour), simple stock, cart, checkout, orders
   (paid → shipped), shipping rates configured in Stripe, Stripe promo codes, Stripe emails.
   Out: reviews, advanced search, i18n of the storefront, own coupons.
@@ -253,6 +263,13 @@ CREATE TABLE action_runs (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFE
 Order flow: `POST /api/checkout` (Turnstile-verified) re-reads prices/stock from D1. **Manual method:**
 inserts an `awaiting_payment` order, decrements stock at once (`stock_reserved = 1`) and returns the
 instructions; "Mark as paid" issues the invoice; expiry or cancel restores stock. **Stripe:** inserts a `pending` order, reserves stock at once (`stock_reserved = 1`, like manual) with a 30 min expiry, and creates the Checkout Session; if Stripe fails the order is cancelled and stock restored. The `checkout.session.completed` webhook (signature verified, deduplicated via `stripe_events`) moves it to `paid` and stores the final amount, promotion codes included. `checkout.session.expired` cancels it and releases stock. A payment that arrives for an order already cancelled becomes `needs_review` for a manual refund. Paid orders get the next invoice number in the same `batch()`. Refunds are full only: a partial refund made in the Stripe Dashboard is ignored, and a refund (from the admin or Stripe) never restores stock, because the goods were sold.
+
+Outside the handling hours the Stripe flow splits into two steps (**charge at opening**, below): the session
+is created with `capture_method: manual` and the order keeps `capture_at`; `checkout.session.completed`
+with `payment_status: unpaid` moves it to `awaiting_capture` — stock still reserved, no invoice, no
+`order.paid` — and the cron captures it at opening, which runs the same paid transition and invoice batch.
+A capture that Stripe reports as already done counts as paid; a refusal from Stripe cancels the order
+(stock restored once) and leaves it in `needs_review`.
 
 ## Redirects and URLs (M7)
 
