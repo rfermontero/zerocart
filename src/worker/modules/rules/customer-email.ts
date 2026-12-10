@@ -7,7 +7,7 @@ import type { ManualMethod } from "../payments/manual";
 import { type OrderView, PermanentError, senderAddress, sendResend } from "./actions";
 import { line, money, RuleInputError, text } from "./config";
 
-export const CUSTOMER_EVENTS = ["order.awaiting_payment", "order.paid", "order.shipped", "order.cancelled", "order.refunded"] as const;
+export const CUSTOMER_EVENTS = ["order.awaiting_payment", "order.paid", "order.needs_review", "order.shipped", "order.cancelled", "order.refunded"] as const;
 export type CustomerEvent = (typeof CUSTOMER_EVENTS)[number];
 export const LOCALES = ["es", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -35,6 +35,10 @@ const COPY: Record<Locale, Record<CustomerEvent, { subject: string; body_md: str
       subject: "Pago recibido: pedido {{ order.number }}",
       body_md: "Hola {{ customer.name }},\n\nHemos recibido el pago de tu pedido **{{ order.number }}**. Lo preparamos en breve.\n\n{{ order.items }}\n\nEnvío: {{ order.shipping }}\nTotal: **{{ order.total }}**\n\nFactura: {{ order.invoice_url }}\n\nVer tu pedido: {{ order.url }}",
     },
+    "order.needs_review": {
+      subject: "Pedido {{ order.number }} en revisión",
+      body_md: "Hola {{ customer.name }},\n\nHemos recibido el pago de tu pedido **{{ order.number }}** en {{ store.name }} y lo estamos revisando. Te escribimos en cuanto quede confirmado.\n\nVer tu pedido: {{ order.url }}",
+    },
     "order.shipped": {
       subject: "Tu pedido {{ order.number }} está en camino",
       body_md: "Hola {{ customer.name }},\n\nTu pedido **{{ order.number }}** ya ha salido.\n\nSeguimiento: {{ order.tracking }}\n\nVer tu pedido: {{ order.url }}",
@@ -56,6 +60,10 @@ const COPY: Record<Locale, Record<CustomerEvent, { subject: string; body_md: str
     "order.paid": {
       subject: "Payment received: order {{ order.number }}",
       body_md: "Hi {{ customer.name }},\n\nWe have received payment for your order **{{ order.number }}**. We will prepare it shortly.\n\n{{ order.items }}\n\nShipping: {{ order.shipping }}\nTotal: **{{ order.total }}**\n\nInvoice: {{ order.invoice_url }}\n\nView your order: {{ order.url }}",
+    },
+    "order.needs_review": {
+      subject: "Order {{ order.number }} under review",
+      body_md: "Hi {{ customer.name }},\n\nWe have received payment for your order **{{ order.number }}** at {{ store.name }} and are reviewing it. We will write to you as soon as it is confirmed.\n\nView your order: {{ order.url }}",
     },
     "order.shipped": {
       subject: "Your order {{ order.number }} is on its way",
@@ -85,6 +93,11 @@ export function defaultTemplate(locale: Locale, event: CustomerEvent): Template 
 
 export function templateFor(settings: CustomerSettings, event: CustomerEvent): Template {
   return settings.events[event] ?? defaultTemplate(settings.locale, event);
+}
+
+// The built-in copy of every event, so the admin can switch language without losing its own edits.
+export function customerDefaults(locale: Locale): Record<CustomerEvent, Template> {
+  return Object.fromEntries(CUSTOMER_EVENTS.map((event) => [event, defaultTemplate(locale, event)])) as Record<CustomerEvent, Template>;
 }
 
 export function parseCustomerSettings(input: unknown): CustomerSettings {

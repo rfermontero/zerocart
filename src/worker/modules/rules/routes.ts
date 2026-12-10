@@ -4,7 +4,7 @@ import { requireAdmin } from "../../lib/require-admin";
 import type { BrandInput } from "../../../shared/email-brand";
 import { getSetting, setSetting } from "../../lib/settings";
 import { deliver, type OrderView, senderAddress, sendResend } from "./actions";
-import { CUSTOMER_EVENTS, type CustomerSettings, customerMessage, loadCustomerSettings, parseCustomerSettings, templateFor } from "./customer-email";
+import { CUSTOMER_EVENTS, customerDefaults, type CustomerSettings, customerMessage, loadCustomerSettings, parseCustomerSettings, templateFor } from "./customer-email";
 import { type OrderEvent, parseRuleInput, RuleInputError, type RuleAction } from "./config";
 import { runAction } from "./queue";
 
@@ -44,6 +44,7 @@ const customerView = (settings: CustomerSettings) => ({
   locale: settings.locale,
   brand: settings.brand,
   events: Object.fromEntries(CUSTOMER_EVENTS.map((e) => [e, templateFor(settings, e)])),
+  defaults: { es: customerDefaults("es"), en: customerDefaults("en") },
 });
 
 app.get("/customer-emails", async (c) => {

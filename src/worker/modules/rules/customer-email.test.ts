@@ -46,7 +46,7 @@ describe("parseCustomerSettings", () => {
 
   it("rejects an unknown locale, an unknown event, a bad brand token and bad template fields", () => {
     expect(() => parseCustomerSettings({ ...valid, locale: "fr" })).toThrow(RuleInputError);
-    expect(() => parseCustomerSettings({ ...valid, events: { "order.needs_review": valid.events["order.paid"] } })).toThrow(RuleInputError);
+    expect(() => parseCustomerSettings({ ...valid, events: { "order.pending": valid.events["order.paid"] } })).toThrow(RuleInputError);
     expect(() => parseCustomerSettings({ ...valid, brand: { colors: { accent: "red" } } })).toThrow(RuleInputError);
     expect(() => parseCustomerSettings({ ...valid, events: { "order.paid": { enabled: "yes", subject: "x", body_md: "x" } } })).toThrow(RuleInputError);
   });

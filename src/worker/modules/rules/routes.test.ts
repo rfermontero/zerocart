@@ -157,6 +157,14 @@ describe("customer emails", () => {
     expect(body.brand.colors.accent).toBe("#c9a227");
     expect(body.events["order.paid"]).toEqual({ enabled: false, subject: "Pago {{ order.number }}", body_md: "Hola {{ customer.name }}" });
     expect(body.events["order.shipped"].enabled).toBe(true);
+    expect(body.events["order.needs_review"].subject).toBe("Order {{ order.number }} under review");
+  });
+
+  it("returns the built-in copy of both locales, so the admin can switch language", async () => {
+    const { defaults } = await (await call("GET", "/customer-emails")).json();
+    expect(defaults.es["order.paid"].subject).toBe("Pago recibido: pedido {{ order.number }}");
+    expect(defaults.en["order.paid"].subject).toBe("Payment received: order {{ order.number }}");
+    expect(Object.keys(defaults.en)).toEqual(["order.awaiting_payment", "order.paid", "order.needs_review", "order.shipped", "order.cancelled", "order.refunded"]);
   });
 
   it("refuses an invalid document with the reason", async () => {
