@@ -88,6 +88,15 @@ describe("isOrderSuccess", () => {
     expect(isOrderSuccess("/checkout/success", "?order=abc")).toBe(true);
   });
 
+  it("matches the success page when the static host adds a trailing slash", () => {
+    expect(isOrderSuccess("/checkout/success/", "?order=abc")).toBe(true);
+  });
+
+  it("matches a customised success route instead of the default", () => {
+    expect(isOrderSuccess("/gracias/", "?order=abc", "/gracias")).toBe(true);
+    expect(isOrderSuccess("/checkout/success", "?order=abc", "/gracias")).toBe(false);
+  });
+
   it.each([
     ["/checkout/success", ""],
     ["/checkout/cancel", "?order=abc"],

@@ -85,6 +85,13 @@ export function withAgeGate(html: string, store: Record<string, unknown>): strin
   return html.replace(/<html\b([^>]*)>/i, (_, attrs: string) => `<html${attrs} data-zc-age-gate="1" data-zc-min-age="${minAge}">`);
 }
 
+// zc.js clears the cart on this route after a paid order.
+export function withSuccessRoute(html: string, route: string): string {
+  if (!/<html\b[^>]*>/i.test(html)) throw new Error("the layout has no <html>");
+  const value = xml(route).replace(/"/g, "&quot;");
+  return html.replace(/<html\b([^>]*)>/i, (_, attrs: string) => `<html${attrs} data-zc-success="${value}">`);
+}
+
 const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // Paths that belong to the Worker, the admin or the storefront's own assets.
@@ -271,7 +278,7 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
     const content = await engine.renderFile(`templates/${target.template}`, ctx);
     const html = await engine.renderFile("templates/layout", { ...ctx, content_for_layout: content });
 
-    const page = withCsp(withAgeGate(html, site.store));
+    const page = withCsp(withSuccessRoute(withAgeGate(html, site.store), site.routes.checkout_success));
     const file = join(outDir, fileOf(target.url));
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, page);
