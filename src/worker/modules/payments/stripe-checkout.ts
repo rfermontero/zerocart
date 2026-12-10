@@ -36,6 +36,7 @@ export async function createStripeSession(
     rate: ShippingRate;
     shippingCents: number;
     termsPage: boolean;
+    manualCapture: boolean;
   },
 ): Promise<{ id: string; url: string }> {
   const key = await decryptSecret(env, p.stripe.secret_key!);
@@ -59,7 +60,11 @@ export async function createStripeSession(
     allow_promotion_codes: p.stripe.allow_promotion_codes,
     consent_collection: consent ? { terms_of_service: "required" } : undefined,
     custom_text: consent ? { terms_of_service_acceptance: { message: (p.stripe.age_consent_text ?? DEFAULT_AGE_CONSENT).replaceAll("{min_age}", String(minAge)) } } : undefined,
-    payment_intent_data: p.stripe.statement_descriptor ? { statement_descriptor: p.stripe.statement_descriptor } : undefined,
+    // Manual capture outside the handling hours: Stripe authorizes now and the cron captures when the shop opens.
+    payment_intent_data: {
+      statement_descriptor: p.stripe.statement_descriptor ?? undefined,
+      capture_method: p.manualCapture ? "manual" : undefined,
+    },
     success_url: `${p.origin}/checkout/success?order=${p.token}`,
     cancel_url: `${p.origin}/checkout/cancel`,
     expires_at: Math.floor((Date.now() + STRIPE_SESSION_MS) / 1000),

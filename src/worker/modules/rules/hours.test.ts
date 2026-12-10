@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOpen, secondsUntilOpen } from "./hours";
+import { isOpen, nextOpening, secondsUntilOpen } from "./hours";
 
 const madrid = { open: "08:00", close: "22:00", tz: "Europe/Madrid" };
 
@@ -40,5 +40,24 @@ describe("secondsUntilOpen", () => {
   it("caps the delay at Queues' 12 h maximum", () => {
     const tiny = { open: "08:00", close: "08:01", tz: "Europe/Madrid" };
     expect(secondsUntilOpen(new Date("2027-01-10T09:00:00Z"), tiny)).toBe(12 * 3600);
+  });
+});
+
+describe("nextOpening", () => {
+  it("points at the same night and at tomorrow night for an overnight window", () => {
+    // 23:00 Madrid -> 08:00 next day (CET).
+    expect(nextOpening(new Date("2027-01-10T22:00:00Z"), madrid)).toBe(Date.parse("2027-01-11T07:00:00Z"));
+    const night = { open: "22:00", close: "06:00", tz: "Europe/Madrid" };
+    // 13:00 Madrid -> 22:00 Madrid the same day.
+    expect(nextOpening(new Date("2027-01-10T12:00:00Z"), night)).toBe(Date.parse("2027-01-10T21:00:00Z"));
+  });
+
+  it("crosses the DST jump (23:00 CET -> 08:00 CEST is 8 h)", () => {
+    expect(nextOpening(new Date("2027-03-27T22:00:00Z"), madrid)).toBe(Date.parse("2027-03-28T06:00:00Z"));
+  });
+
+  it("is now when the store is already open", () => {
+    const now = new Date("2027-01-10T12:00:00Z");
+    expect(nextOpening(now, madrid)).toBe(now.getTime());
   });
 });
