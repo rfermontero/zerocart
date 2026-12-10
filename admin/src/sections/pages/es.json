@@ -36,5 +36,7 @@
   "pages.legal.seed": "Crear borradores legales",
   "pages.legal.created": "Se han creado {count} borradores legales. Revísalos antes de publicarlos.",
   "pages.empty": "Todavía no hay páginas.",
-  "pages.redirects.empty": "Todavía no hay redirecciones."
+  "pages.redirects.empty": "Todavía no hay redirecciones.",
+  "pages.menus.up": "Subir",
+  "pages.menus.down": "Bajar"
 }

@@ -34,20 +34,22 @@ export default function Redirects() {
 
   return (
     <section>
-      <h2>{t("pages.redirects.title")}</h2>
       {message && <p role="status">{message}</p>}
+      {list.length === 0 && <p class="empty">{t("pages.redirects.empty")}</p>}
+      {list.length > 0 && (
       <ul>
         {list.map((r) => (
           <li key={r.from_path}>
             {r.from_path} → {r.to_path} <small>{t(`pages.redirects.${r.source}`)}</small>{" "}
-            <button type="button" onClick={() => remove(r.from_path)}>{t("pages.delete")}</button>
+            <button type="button" class="btn-danger btn-sm" onClick={() => remove(r.from_path)}>{t("pages.delete")}</button>
           </li>
         ))}
       </ul>
-      <form onSubmit={add}>
+      )}
+      <form class="row" onSubmit={add}>
         <input aria-label={t("pages.redirects.from")} placeholder="/viejo" value={from} onInput={(e) => setFrom((e.target as HTMLInputElement).value)} required />{" "}
         <input aria-label={t("pages.redirects.to")} placeholder="/products/camiseta" value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} required />{" "}
-        <button type="submit">{t("pages.redirects.add")}</button>
+        <button type="submit" class="btn-primary">{t("pages.redirects.add")}</button>
       </form>
     </section>
   );

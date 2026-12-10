@@ -36,5 +36,7 @@
   "pages.legal.seed": "Create legal page drafts",
   "pages.legal.created": "{count} legal page drafts created. Review them before publishing.",
   "pages.empty": "No pages yet.",
-  "pages.redirects.empty": "No redirects yet."
+  "pages.redirects.empty": "No redirects yet.",
+  "pages.menus.up": "Move up",
+  "pages.menus.down": "Move down"
 }

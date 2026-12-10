@@ -39,7 +39,6 @@ export default function Menus() {
 
   return (
     <section>
-      <h2>{t("pages.menus.title")}</h2>
       {message && <p role="status">{message}</p>}
       {HANDLES.map((handle) => (
         <fieldset key={handle}>
@@ -51,9 +50,9 @@ export default function Menus() {
                 {TYPES.map((type) => <option key={type} value={type}>{t(`pages.menus.type.${type}`)}</option>)}
               </select>{" "}
               <input aria-label={t("pages.menus.value")} list={`zc-${item.type}`} value={item.value} onInput={(e) => edit(handle, i, { value: (e.target as HTMLInputElement).value })} />{" "}
-              <button type="button" disabled={i === 0} onClick={() => move(handle, i, -1)}>↑</button>{" "}
-              <button type="button" disabled={i === menus[handle].length - 1} onClick={() => move(handle, i, 1)}>↓</button>{" "}
-              <button type="button" onClick={() => update(handle, menus[handle].filter((_, n) => n !== i))}>{t("pages.delete")}</button>
+              <button type="button" aria-label={t("pages.menus.up")} disabled={i === 0} onClick={() => move(handle, i, -1)}>↑</button>{" "}
+              <button type="button" aria-label={t("pages.menus.down")} disabled={i === menus[handle].length - 1} onClick={() => move(handle, i, 1)}>↓</button>{" "}
+              <button type="button" class="btn-danger" onClick={() => update(handle, menus[handle].filter((_, n) => n !== i))}>{t("pages.delete")}</button>
             </p>
           ))}
           <button type="button" onClick={() => update(handle, [...menus[handle], { label: "", type: "page", value: "" }])}>{t("pages.menus.add")}</button>
@@ -65,7 +64,7 @@ export default function Menus() {
         </datalist>
       ))}
       <p>
-        <button type="button" onClick={save}>{t("pages.save")}</button>
+        <button type="button" class="btn-primary" onClick={save}>{t("pages.save")}</button>
       </p>
     </section>
   );
