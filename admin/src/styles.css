@@ -711,7 +711,8 @@ p[role="alert"] {
 }
 
 .menu-button,
-.nav-close {
+.nav-close,
+.scrim {
   display: none;
 }
 
@@ -800,6 +801,14 @@ p[role="alert"] {
   .menu-button,
   .nav-close {
     display: inline-flex;
+  }
+
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    background: rgb(0 0 0 / 0.4);
   }
 
   .topbar,

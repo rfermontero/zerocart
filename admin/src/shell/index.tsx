@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
 import { t } from "../i18n";
@@ -57,7 +57,7 @@ function Login() {
   );
 }
 
-export function Header({ email, navOpen, onMenu }: { email: string; navOpen: boolean; onMenu: () => void }) {
+export function Header({ email, navOpen, menuRef, onMenu }: { email: string; navOpen: boolean; menuRef: RefObject<HTMLButtonElement>; onMenu: () => void }) {
   const logout = async () => {
     try {
       await api("/api/auth/logout", { method: "POST" });
@@ -67,7 +67,7 @@ export function Header({ email, navOpen, onMenu }: { email: string; navOpen: boo
   };
   return (
     <header class="topbar">
-      <button type="button" class="btn-ghost menu-button" aria-controls="admin-nav" aria-expanded={navOpen} onClick={onMenu}>
+      <button ref={menuRef} type="button" class="btn-ghost menu-button" aria-controls="admin-nav" aria-expanded={navOpen} onClick={onMenu}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>
