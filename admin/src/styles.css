@@ -393,6 +393,14 @@ form.row > :is(input, select) {
   margin-bottom: var(--s4);
 }
 
+.preview {
+  width: 100%;
+  min-height: 520px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+
 .table-wrap {
   max-height: 70vh;
   margin: 0 0 var(--s6);

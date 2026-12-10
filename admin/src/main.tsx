@@ -8,6 +8,7 @@ import Pages from "./sections/pages";
 import Theme from "./sections/theme";
 import Payments from "./sections/payments";
 import Rules from "./sections/rules";
+import Emails from "./sections/emails";
 import Settings from "./sections/settings";
 import { Brand, Gate, Header } from "./shell";
 
@@ -18,6 +19,7 @@ const sections = [
   { id: "theme", label: "nav.theme", Component: Theme },
   { id: "payments", label: "nav.payments", Component: Payments },
   { id: "rules", label: "nav.rules", Component: Rules },
+  { id: "emails", label: "nav.emails", Component: Emails },
   { id: "settings", label: "nav.settings", Component: Settings },
 ] as const;
 

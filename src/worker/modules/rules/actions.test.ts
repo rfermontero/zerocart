@@ -7,6 +7,7 @@ import { deliver, PermanentError, type OrderView } from "./actions";
 const order: OrderView = {
   id: 7,
   number: "ZC-0007",
+  public_token: "tok",
   status: "paid",
   payment_method: "stripe",
   email: "buyer@example.com",

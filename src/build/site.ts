@@ -3,7 +3,8 @@ import { existsSync, statSync } from "node:fs";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve, sep } from "node:path";
-import { buildAssets } from "./assets";
+import { buildAssets, hashedName } from "./assets";
+import type { BrandInput } from "../shared/email-brand";
 import { isSafeTarget } from "../shared/routes";
 import { prepare, type ExportData, type MediaFile, type Site } from "./data";
 import { createEngine } from "./liquid";
@@ -124,11 +125,22 @@ function targetsOf(site: Site, themeDir: string, warnings: string[]): Target[] {
   ];
 }
 
-async function readTheme(themeDir: string): Promise<{ schema: ThemeSchema; budget: { page_js_kb: number; page_total_kb: number } }> {
+export async function readTheme(themeDir: string): Promise<{ schema: ThemeSchema; emailLogo: string | null; budget: { page_js_kb: number; page_total_kb: number } }> {
   const path = join(themeDir, "theme.json");
   if (!existsSync(path)) throw new Error(`theme.json not found in ${themeDir}`);
   const raw = JSON.parse(await readFile(path, "utf8"));
-  return { schema: parseSchema(raw), budget: { page_js_kb: 200, page_total_kb: 1024, ...raw.budget } };
+  const { logo, ...email } = raw.email ?? {};
+  if (logo !== undefined && (typeof logo !== "string" || !/^[\w.-]+(\/[\w.-]+)*$/.test(logo) || logo.split("/").some((p) => p === "." || p === ".."))) throw new Error("email.logo must be a file path under assets/");
+  return { schema: parseSchema({ ...raw, email }), emailLogo: logo ?? null, budget: { page_js_kb: 200, page_total_kb: 1024, ...raw.budget } };
+}
+
+// The email logo is a theme asset; mail clients fetch it, so it goes out as the absolute URL of its hashed copy on the store.
+export async function emailBrand(theme: { schema: ThemeSchema; emailLogo: string | null }, themeDir: string, storeUrl: string): Promise<BrandInput> {
+  if (!theme.emailLogo) return theme.schema.email;
+  const path = join(themeDir, "assets", theme.emailLogo);
+  if (!existsSync(path)) throw new Error(`email.logo ${theme.emailLogo} is not in assets/`);
+  const hashed = hashedName(theme.emailLogo, await readFile(path));
+  return { ...theme.schema.email, logo_url: `${storeUrl.replace(/\/$/, "")}/assets/${hashed}` };
 }
 
 class SourceMissing extends Error {}
@@ -206,7 +218,12 @@ export async function buildSite(opts: BuildOptions): Promise<BuildReport> {
   let fetchImage: (m: MediaFile) => Promise<Uint8Array>;
   if (opts.source) {
     const source = opts.source;
-    const schema = { settings: theme.schema.settings, sections: theme.schema.sections, product_fields: theme.schema.product_fields };
+    const schema = {
+      settings: theme.schema.settings,
+      sections: theme.schema.sections,
+      product_fields: theme.schema.product_fields,
+      email: await emailBrand(theme, opts.themeDir, source.url),
+    };
     try {
       await request(source, "/api/build/theme-schema", {
         method: "POST",

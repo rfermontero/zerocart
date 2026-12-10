@@ -134,3 +134,73 @@ describe("runs", () => {
     expect((await call("POST", `/runs/${runId}/retry`)).status).toBe(409);
   });
 });
+
+describe("customer emails", () => {
+  const events = (enabled = true) => ({ "order.paid": { enabled, subject: "Pago {{ order.number }}", body_md: "Hola {{ customer.name }}" } });
+
+  it("requires a session for every customer-email endpoint", async () => {
+    expect((await call("GET", "/customer-emails", undefined, { auth: false })).status).toBe(401);
+    expect((await call("PUT", "/customer-emails", { events: {} }, { auth: false })).status).toBe(401);
+    expect((await call("POST", "/customer-emails/preview", {}, { auth: false })).status).toBe(401);
+    expect((await call("POST", "/customer-emails/test", {}, { auth: false })).status).toBe(401);
+  });
+
+  it("is registered before /:id, so PUT /customer-emails saves instead of answering not found", async () => {
+    const res = await call("PUT", "/customer-emails", { locale: "en", brand: {}, events: events() });
+    expect(res.status).toBe(200);
+  });
+
+  it("saves a valid document and returns defaults for the events not saved", async () => {
+    await call("PUT", "/customer-emails", { locale: "en", brand: { colors: { accent: "#c9a227" } }, events: events(false) });
+    const body = await (await call("GET", "/customer-emails")).json();
+    expect(body.locale).toBe("en");
+    expect(body.brand.colors.accent).toBe("#c9a227");
+    expect(body.events["order.paid"]).toEqual({ enabled: false, subject: "Pago {{ order.number }}", body_md: "Hola {{ customer.name }}" });
+    expect(body.events["order.shipped"].enabled).toBe(true);
+    expect(body.events["order.needs_review"].subject).toBe("Order {{ order.number }} under review");
+  });
+
+  it("returns the built-in copy of both locales, so the admin can switch language", async () => {
+    const { defaults } = await (await call("GET", "/customer-emails")).json();
+    expect(defaults.es["order.paid"].subject).toBe("Pago recibido: pedido {{ order.number }}");
+    expect(defaults.en["order.paid"].subject).toBe("Payment received: order {{ order.number }}");
+    expect(Object.keys(defaults.en)).toEqual(["order.awaiting_payment", "order.paid", "order.needs_review", "order.shipped", "order.cancelled", "order.refunded"]);
+  });
+
+  it("refuses an invalid document with the reason", async () => {
+    const res = await call("PUT", "/customer-emails", { events: { "order.paid": { enabled: true, subject: "Hola\r\nBcc: x@example.com", body_md: "x" } } });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("single line");
+    expect((await call("PUT", "/customer-emails", { brand: { logo_image_id: 7 } })).status).toBe(400);
+  });
+
+  it("previews an unsaved template with a sample order and stores nothing", async () => {
+    const res = await call("POST", "/customer-emails/preview", { event: "order.paid", locale: "es", brand: {}, template: { enabled: true, subject: "Hola", body_md: "Pedido {{ order.number }} {{ order.url }}" } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.subject).toBe("Hola");
+    expect(body.html).toContain("TEST-0001");
+    expect(body.text).toContain("?order=sample");
+    expect((await call("GET", "/customer-emails")).status).toBe(200);
+    expect((await (await call("GET", "/customer-emails")).json()).events["order.paid"].subject).not.toBe("Hola");
+  });
+
+  it("sends the test to the signed-in admin through Resend", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const res = await call("POST", "/customer-emails/test", { event: "order.paid", locale: "es", brand: {}, template: { enabled: true, subject: "Hola", body_md: "x" } }, { bindings: { RESEND_API_KEY: "re_test" } });
+    expect(await res.json()).toEqual({ status: "sent" });
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.resend.com/emails");
+    expect(JSON.parse(init.body as string)).toMatchObject({ from: "tienda@pedidos.example.com", to: [admin], subject: "[TEST] Hola" });
+  });
+
+  it("reports a failed test send without a Resend key", async () => {
+    const res = await call("POST", "/customer-emails/test", { event: "order.paid", locale: "es", brand: {}, template: { enabled: true, subject: "Hola", body_md: "x" } });
+    expect(await res.json()).toEqual({ status: "failed", error: "customer emails need RESEND_API_KEY" });
+  });
+
+  it("no longer creates legacy customer_email rules", async () => {
+    const res = await call("POST", "", { event: "order.paid", action: "customer_email", config: { subject_template: "x", body_template: "y" } });
+    expect(res.status).toBe(400);
+  });
+});
