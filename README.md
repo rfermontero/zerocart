@@ -41,6 +41,21 @@ Migrations are applied locally with `npx wrangler d1 migrations apply DB --local
 
 `ADMIN_EMAILS` seeds the admins table on first login (implemented in M2): only those emails can sign in to the admin.
 
+## Customer emails (Resend)
+
+Customer emails are rendered by the Worker and sent through [Resend](https://resend.com) (`POST https://api.resend.com/emails`), because the free plan's `send_email` binding only accepts destinations the account has verified. Resend's free plan covers 100 emails/day and 3,000/month.
+
+1. Create a Resend account and an **API key** with sending access.
+2. **Verify the sending domain** with the DNS records Resend shows (SPF and DKIM TXT/CNAME records on your domain). Resend refuses a `from` on a domain that is not verified, so this is what you need DNS access for.
+3. Store the key as a Worker secret: `npx wrangler secret put RESEND_API_KEY`.
+4. Set the sender with the `email` setting (one JSON row in the `settings` table):
+   ```sh
+   npx wrangler d1 execute DB --remote --command "INSERT INTO settings (key, value) VALUES ('email', '{\"from\":\"Tienda <pedidos@tudominio.com>\"}') ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+   ```
+5. Brand and edit the messages under **Emails** in the admin: one message per order status (awaiting payment, paid, needs review, shipped, cancelled, refunded), Markdown with variables, the brand panel (logo, colours, fonts, radius, header, footer) and Spanish/English built-in copy. **Preview** renders the real message in a sandboxed frame; **Send test to me** sends it to the signed-in admin.
+
+`email.from` is also the sender of the merchant notifications the order rules send. Without `RESEND_API_KEY`, or without `store.url` (the messages link to the order), the delivery fails at once with the reason in **Rules → Recent runs**; a Resend error is retried with backoff up to five attempts. Legacy `customer_email` order rules keep being delivered as before, but new ones are refused: customer emails are configured under **Emails**.
+
 ## Checkout bot protection
 
 The checkout form is protected by Cloudflare Turnstile. `POST /api/checkout` **fails closed**: without `TURNSTILE_SECRET` it returns 503, and a failed or timed-out siteverify returns 403. Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in production. For local development only, `ZC_INSECURE_SKIP_TURNSTILE=1` skips the check; never set it in production. Per-IP rate limiting is not implemented in v1.

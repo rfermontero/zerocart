@@ -15,7 +15,8 @@ const future = () => Date.now() + 864e5;
 const row = <T>(sql: string) => env.DB.prepare(sql).first<T>();
 const status = async (id: number) => (await row<{ status: string }>(`SELECT status FROM orders WHERE id = ${id}`))!.status;
 const stock = async (id: number) => (await row<{ stock: number | null }>(`SELECT stock FROM variants WHERE id = ${id}`))!.stock;
-const emitted = async () => (await env.DB.prepare("SELECT event FROM action_runs ORDER BY id").all<{ event: string }>()).results.map((r) => r.event);
+// Customer email runs also record the order event; assert only the merchant rule runs here.
+const emitted = async () => (await env.DB.prepare("SELECT event FROM action_runs WHERE kind = 'rule' ORDER BY id").all<{ event: string }>()).results.map((r) => r.event);
 
 const hhmm = (offsetMinutes: number) => {
   const d = new Date(Date.now() + offsetMinutes * 60e3);

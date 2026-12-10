@@ -108,6 +108,15 @@ Audience: developers first; non-technical merchants as the final operator.
   `order.paid`. An authorization Stripe refuses for good (expired card hold, dead intent) releases the stock
   through the cancel path and leaves the order in `needs_review`, while an outage is retried on the next
   run. The admin shows "Cobro programado" with the capture time and can charge immediately.
+- **Customer emails:** one branded message per order status (awaiting payment, paid, needs review,
+  shipped, cancelled, refunded), enabled and edited in the admin under **Emails**: Markdown with
+  variables, a preview that renders the real message in a sandboxed frame, and a test send to the
+  admin. The theme's `theme.json` `email` block and the admin's overrides resolve into one brand
+  (logo, colours, fonts, radius, header, footer), so a store looks the same in the inbox as on the
+  site. Rendered by the Worker, queued as `action_runs` of kind `customer_email` and sent through
+  **Resend** (free: 100/day, 3,000/month) because the free `send_email` binding only reaches verified
+  destinations; missing configuration (`RESEND_API_KEY`, `email.from`, `store.url`) fails at once
+  instead of retrying. Legacy `customer_email` order rules keep working, new ones are refused.
 - **v1 features:** categories, variants (size/colour), simple stock, cart, checkout, orders
   (paid → shipped), shipping rates configured in Stripe, Stripe promo codes, Stripe emails.
   Out: reviews, advanced search, i18n of the storefront, own coupons.

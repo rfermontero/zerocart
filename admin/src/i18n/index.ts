@@ -12,11 +12,13 @@ import paymentsEn from "../sections/payments/en.json";
 import paymentsEs from "../sections/payments/es.json";
 import rulesEn from "../sections/rules/en.json";
 import rulesEs from "../sections/rules/es.json";
+import emailsEn from "../sections/emails/en.json";
+import emailsEs from "../sections/emails/es.json";
 import settingsEn from "../sections/settings/en.json";
 import settingsEs from "../sections/settings/es.json";
 
-const en: Record<string, string> = Object.assign({}, shellEn, catalogEn, ordersEn, pagesEn, themeEn, paymentsEn, rulesEn, settingsEn);
-const es: Record<string, string> = Object.assign({}, shellEs, catalogEs, ordersEs, pagesEs, themeEs, paymentsEs, rulesEs, settingsEs);
+const en: Record<string, string> = Object.assign({}, shellEn, catalogEn, ordersEn, pagesEn, themeEn, paymentsEn, rulesEn, emailsEn, settingsEn);
+const es: Record<string, string> = Object.assign({}, shellEs, catalogEs, ordersEs, pagesEs, themeEs, paymentsEs, rulesEs, emailsEs, settingsEs);
 
 const dictionary = navigator.language.startsWith("es") ? es : en;
 

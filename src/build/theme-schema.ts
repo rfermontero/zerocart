@@ -1,3 +1,4 @@
+import { type BrandInput, parseBrand } from "../shared/email-brand";
 // Shared by the Worker (validates what the build and the admin send) and the Node build.
 // image values are image ids (product custom fields resolve them to the image in the Liquid context)
 export const FIELD_TYPES = ["text", "textarea", "url", "color", "number", "checkbox", "select", "image"] as const;
@@ -21,6 +22,7 @@ export interface ThemeSchema {
   settings: Field[];
   sections: SectionSchema[];
   product_fields: Field[];
+  email: BrandInput;
 }
 
 export interface HomeSection {
@@ -90,6 +92,7 @@ export function parseSchema(input: unknown): ThemeSchema {
   const sections = input.sections ?? [];
   if (!Array.isArray(sections)) fail("sections must be an array");
   return {
+    email: parseEmail(input.email),
     settings: parseFields(input.settings ?? [], "settings"),
     product_fields: parseFields(input.product_fields ?? [], "product_fields"),
     sections: sections.map((s, i) => {
@@ -98,6 +101,14 @@ export function parseSchema(input: unknown): ThemeSchema {
       return { type: s.type as string, label: s.label as string, settings: parseFields(s.settings ?? [], `sections[${i}].settings`) };
     }),
   };
+}
+
+function parseEmail(input: unknown): BrandInput {
+  try {
+    return parseBrand(input);
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : "email is invalid");
+  }
 }
 
 function parseValues(fields: Field[], input: unknown, where: string): Record<string, unknown> {

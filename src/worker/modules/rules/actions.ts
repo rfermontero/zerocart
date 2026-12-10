@@ -5,6 +5,7 @@ import { money, renderTemplate, type OrderEvent, type RuleAction } from "./confi
 export type OrderView = {
   id: number;
   number: string;
+  public_token: string | null;
   status: string;
   payment_method: string;
   email: string | null;
@@ -28,7 +29,7 @@ type Rule = { event: OrderEvent; action: RuleAction; config: Record<string, unkn
 export async function loadOrder(db: D1Database, id: number): Promise<OrderView | null> {
   const row = await db
     .prepare(
-      "SELECT id, number, status, payment_method, email, customer_name, phone, shipping, tracking, after_hours, subtotal_cents, shipping_cents, total_cents, currency FROM orders WHERE id = ?",
+      "SELECT id, number, public_token, status, payment_method, email, customer_name, phone, shipping, tracking, after_hours, subtotal_cents, shipping_cents, total_cents, currency FROM orders WHERE id = ?",
     )
     .bind(id)
     .first<Omit<OrderView, "items" | "after_hours" | "shipping"> & { after_hours: number; shipping: string | null }>();
@@ -69,7 +70,7 @@ export async function deliver(env: Env, rule: Rule, order: OrderView): Promise<v
   }
 }
 
-async function senderAddress(env: Env): Promise<string> {
+export async function senderAddress(env: Env): Promise<string> {
   const { from } = await getSetting<{ from?: string }>(env.DB, "email", {});
   if (!from) throw new PermanentError("set the email.from setting to a sender on your Cloudflare-verified domain");
   return from;
@@ -85,9 +86,9 @@ async function sendMerchantEmail(env: Env, msg: Mail & { to: string[] }): Promis
   }
 }
 
-type Mail = { from: string; subject: string; text: string; html?: string };
+export type Mail = { from: string; subject: string; text: string; html?: string };
 
-async function sendResend(env: Env, msg: Mail & { to: string[] }): Promise<void> {
+export async function sendResend(env: Env, msg: Mail & { to: string[] }): Promise<void> {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },

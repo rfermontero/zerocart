@@ -7,6 +7,12 @@ import { build } from "esbuild";
 const ENTRY = /\.(js|ts|css)$/;
 const hash8 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex").slice(0, 8);
 
+// The name a copied file gets under assets/: its path with the content hash before the extension.
+export const hashedName = (rel: string, bytes: Uint8Array): string => {
+  const ext = extname(rel);
+  return posix.join(posix.dirname(rel), `${basename(rel, ext)}.${hash8(bytes)}${ext}`);
+};
+
 // Maps each file in theme/assets (by path under assets/) to its hashed name under <out>/assets.
 // Top-level .js/.ts/.css files are bundle entries; everything else is copied as-is.
 export async function buildAssets(themeDir: string, outDir: string): Promise<Map<string, string>> {
@@ -47,8 +53,7 @@ export async function buildAssets(themeDir: string, outDir: string): Promise<Map
         await copy(rel);
       } else if (!(relDir === "" && ENTRY.test(entry.name))) {
         const bytes = await readFile(join(assetsDir, rel));
-        const ext = extname(entry.name);
-        const hashed = posix.join(relDir, `${basename(entry.name, ext)}.${hash8(bytes)}${ext}`);
+        const hashed = hashedName(rel, bytes);
         await mkdir(join(outAssets, relDir), { recursive: true });
         await writeFile(join(outAssets, hashed), bytes);
         manifest.set(rel, hashed);

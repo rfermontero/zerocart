@@ -50,14 +50,15 @@ CREATE TABLE action_runs (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFE
                           rule_id INTEGER REFERENCES order_rules(id) ON DELETE SET NULL, event TEXT NOT NULL,
                           status TEXT NOT NULL CHECK (status IN ('queued','sent','failed','retrying')),
                           attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
-                          created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+                          created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                          kind TEXT NOT NULL DEFAULT 'rule');
 
 INSERT INTO order_items (order_id, variant_id, name, options, unit_price_cents, vat_rate_bp, quantity)
 SELECT order_id, variant_id, name, options, unit_price_cents, vat_rate_bp, quantity FROM order_items_bak;
 INSERT INTO invoices (id, series, number, order_id, issued_at, data)
 SELECT id, series, number, order_id, issued_at, data FROM invoices_bak;
-INSERT INTO action_runs (id, order_id, rule_id, event, status, attempts, last_error, created_at, updated_at)
-SELECT id, order_id, rule_id, event, status, attempts, last_error, created_at, updated_at FROM action_runs_bak;
+INSERT INTO action_runs (id, order_id, rule_id, event, status, attempts, last_error, created_at, updated_at, kind)
+SELECT id, order_id, rule_id, event, status, attempts, last_error, created_at, updated_at, kind FROM action_runs_bak;
 
 DROP TABLE order_items_bak;
 DROP TABLE invoices_bak;

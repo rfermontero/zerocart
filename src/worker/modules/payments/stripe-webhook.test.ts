@@ -15,7 +15,8 @@ const stock = async (id: number) => (await row<{ stock: number | null }>(`SELECT
 const orderRow = (id: number) => row<{ status: string; total_cents: number; stripe_payment_intent: string | null; email: string; customer_name: string; phone: string; shipping: string }>(
   `SELECT status, total_cents, stripe_payment_intent, email, customer_name, phone, shipping FROM orders WHERE id = ${id}`,
 );
-const emitted = async () => (await env.DB.prepare("SELECT event FROM action_runs ORDER BY id").all<{ event: string }>()).results.map((r) => r.event);
+// Customer email runs also record the order event; assert only the merchant rule runs here.
+const emitted = async () => (await env.DB.prepare("SELECT event FROM action_runs WHERE kind = 'rule' ORDER BY id").all<{ event: string }>()).results.map((r) => r.event);
 
 async function sign(secret: string, t: number, payload: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
