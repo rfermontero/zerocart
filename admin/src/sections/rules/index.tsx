@@ -100,14 +100,13 @@ export default function Section() {
 
   return (
     <div>
-      <h2>{t("rules.title")}</h2>
       {message && <p role="status">{message}</p>}
       {secret && (
         <p>
           {t("rules.secret")} <code>{secret}</code>
         </p>
       )}
-      <table>
+      <div class="table-wrap"><table>
         <thead>
           <tr>
             <th>{t("rules.event")}</th>
@@ -121,16 +120,18 @@ export default function Section() {
             <tr key={rule.id}>
               <td>{rule.event}</td>
               <td>{rule.action}</td>
-              <td>{rule.enabled ? "✓" : "–"}</td>
-              <td>
-                <button type="button" onClick={() => setForm(toForm(rule))}>{t("rules.edit")}</button>{" "}
-                <button type="button" onClick={() => test(rule)}>{t("rules.test")}</button>{" "}
-                <button type="button" onClick={() => remove(rule)}>{t("rules.delete")}</button>
+              <td><span class={`badge ${rule.enabled ? "tone-success" : ""}`}>{rule.enabled ? t("rules.enabled") : t("rules.disabled")}</span></td>
+              <td class="num">
+                <div class="actions">
+                  <button type="button" class="btn-ghost btn-sm" onClick={() => setForm(toForm(rule))}>{t("rules.edit")}</button>
+                  <button type="button" class="btn-ghost btn-sm" onClick={() => test(rule)}>{t("rules.test")}</button>
+                  <button type="button" class="btn-ghost btn-sm btn-danger" onClick={() => remove(rule)}>{t("rules.delete")}</button>
+                </div>
               </td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
 
       <form onSubmit={save}>
         <h3>{form.id ? t("rules.edit") : t("rules.new")}</h3>
@@ -187,15 +188,17 @@ export default function Section() {
             <input type="checkbox" checked={form.enabled} onChange={set("enabled")} /> {t("rules.enabled")}
           </label>
         </p>
-        <button type="submit">{t("rules.save")}</button>{" "}
-        {form.id && <button type="button" onClick={() => setForm(emptyForm)}>{t("rules.cancel")}</button>}
+        <div class="actions">
+          <button type="submit" class="btn-primary">{t("rules.save")}</button>
+          {form.id && <button type="button" onClick={() => setForm(emptyForm)}>{t("rules.cancel")}</button>}
+        </div>
       </form>
 
       <h3>{t("rules.runs")}</h3>
       {runs.length === 0 ? (
-        <p>{t("rules.none")}</p>
+        <p class="empty">{t("rules.none")}</p>
       ) : (
-        <table>
+        <div class="table-wrap"><table>
           <thead>
             <tr>
               <th>{t("rules.col.order")}</th>
@@ -216,11 +219,11 @@ export default function Section() {
                 <td>{run.status}</td>
                 <td>{run.attempts}</td>
                 <td>{run.last_error ?? ""}</td>
-                <td>{run.status === "failed" && <button type="button" onClick={() => retry(run)}>{t("rules.retry")}</button>}</td>
+                <td>{run.status === "failed" && <button type="button" class="btn-sm" onClick={() => retry(run)}>{t("rules.retry")}</button>}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   );
