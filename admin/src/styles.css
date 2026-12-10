@@ -93,6 +93,7 @@ h2 {
 }
 
 h3 {
+  margin: var(--s6) 0 var(--s3);
   font-size: 14px;
   color: var(--text-2);
 }
@@ -270,8 +271,21 @@ form {
   max-width: 880px;
 }
 
-form > :not(label) {
+form > :not(label):not(button) {
   grid-column: 1 / -1;
+}
+
+form > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+fieldset > button {
+  justify-self: start;
+}
+
+p > small {
+  flex-basis: 100%;
 }
 
 form.row {
@@ -304,7 +318,7 @@ fieldset > legend {
   color: var(--text-2);
 }
 
-fieldset > :not(label):not(legend) {
+fieldset > :not(label):not(legend):not(button) {
   grid-column: 1 / -1;
 }
 
@@ -321,6 +335,14 @@ p:has(> input) {
 fieldset > div > *,
 p > * {
   min-width: 0;
+}
+
+p > label:not(:has(> input[type="checkbox"])) {
+  flex: 1 1 200px;
+}
+
+p:has(> button) {
+  align-items: center;
 }
 
 fieldset > div > :is(input, select),
@@ -568,6 +590,11 @@ p[role="alert"] {
 }
 
 .sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-inner {
   position: sticky;
   top: 0;
   display: flex;
@@ -575,8 +602,6 @@ p[role="alert"] {
   gap: var(--s6);
   height: 100vh;
   padding: var(--s5) var(--s3);
-  background: var(--surface);
-  border-right: 1px solid var(--border);
 }
 
 .sidebar-head {
@@ -739,11 +764,16 @@ p[role="alert"] {
     z-index: 20;
     width: min(280px, 85vw);
     height: 100vh;
-    background: var(--surface);
     box-shadow: var(--shadow);
     transform: translateX(-100%);
     visibility: hidden;
     transition: transform var(--dur) var(--ease), visibility var(--dur);
+  }
+
+  .sidebar-inner {
+    position: static;
+    height: auto;
+    min-height: 100%;
   }
 
   .app[data-nav="open"] .sidebar {

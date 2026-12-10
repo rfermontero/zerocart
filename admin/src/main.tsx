@@ -43,6 +43,7 @@ function App({ email }: { email: string }) {
   return (
     <div class="app" data-nav={navOpen ? "open" : undefined}>
       <aside class="sidebar">
+        <div class="sidebar-inner">
         <div class="sidebar-head">
           <Brand />
           <button type="button" class="btn-ghost nav-close" aria-label={t("shell.menu.close")} onClick={() => setNavOpen(false)}>
@@ -58,6 +59,7 @@ function App({ email }: { email: string }) {
             </a>
           ))}
         </nav>
+        </div>
       </aside>
       <div class="workspace">
         <Header email={email} navOpen={navOpen} onMenu={() => setNavOpen(!navOpen)} />
