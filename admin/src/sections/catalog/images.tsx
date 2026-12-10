@@ -135,7 +135,7 @@ function ImageRow({ image, variants, onChange, onError }: {
 
   return (
     <div>
-      {preview && <img src={`/api/catalog/images/${image.id}/files/${preview}`} alt={alt} width="120" />}
+      {preview && <img class="thumb" src={`/api/catalog/images/${image.id}/files/${preview}`} alt={alt} width="120" />}
       <label>
         {t("catalog.image.alt")}
         <input value={alt} onInput={(e) => setAlt(e.currentTarget.value)} />
@@ -153,8 +153,8 @@ function ImageRow({ image, variants, onChange, onError }: {
           ))}
         </select>
       </label>
-      <button type="button" onClick={save}>{t("catalog.save")}</button>
-      <button type="button" onClick={remove}>{t("catalog.delete")}</button>
+      <button type="button" class="btn-primary" onClick={save}>{t("catalog.save")}</button>
+      <button type="button" class="btn-danger" onClick={remove}>{t("catalog.delete")}</button>
     </div>
   );
 }

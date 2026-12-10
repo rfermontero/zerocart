@@ -10,5 +10,9 @@
   "shell.signInGoogle": "Entrar con Google",
   "shell.logout": "Salir",
   "shell.error.not_allowed": "Esta cuenta de Google no es administradora de esta tienda.",
-  "shell.error.sign_in_failed": "No se pudo iniciar sesión. Inténtalo de nuevo."
+  "shell.error.sign_in_failed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+  "shell.loading": "Cargando…",
+  "shell.menu": "Menú",
+  "shell.menu.close": "Cerrar menú",
+  "shell.nav": "Navegación principal"
 }

@@ -1,5 +1,4 @@
 {
-  "orders.title": "Pedidos",
   "orders.filter": "Estado",
   "orders.all": "Todos",
   "orders.number": "Número",
@@ -31,5 +30,7 @@
   "orders.stripe.refund": "Reembolsar vía Stripe",
   "orders.stripe.confirmRefund": "¿Reembolsar el importe completo a través de Stripe?",
   "orders.invoice.view": "Factura",
-  "orders.invoice.issue": "Emitir factura"
+  "orders.invoice.issue": "Emitir factura",
+  "orders.empty": "Todavía no hay pedidos.",
+  "orders.afterHours": "Fuera de horario"
 }

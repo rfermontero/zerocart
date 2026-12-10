@@ -47,7 +47,7 @@ export default function StoreSettings() {
   );
 
   return (
-    <section>
+    <section class="card">
       <h2>{t("settings.store.title")}</h2>
       {message && <p role="status">{message}</p>}
       <form onSubmit={save}>
@@ -93,7 +93,7 @@ export default function StoreSettings() {
             </label>
           ))}
         </fieldset>
-        <button type="submit">{t("settings.store.save")}</button>
+        <button type="submit" class="btn-primary">{t("settings.store.save")}</button>
       </form>
     </section>
   );

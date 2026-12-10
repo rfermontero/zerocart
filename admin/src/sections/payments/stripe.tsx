@@ -52,7 +52,7 @@ export default function StripeSettings() {
           </select>
         </label>{" "}
         <label>
-          {t("payments.stripe.key")} <input placeholder={s.secret_key ?? "sk_test_…"} value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} />
+          {t("payments.stripe.key")} <input aria-label={t("payments.stripe.key")} placeholder={s.secret_key ?? "sk_test_…"} value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} />
         </label>
         <p><small>{t("payments.stripe.keyHint")}</small></p>
         <label><input type="checkbox" checked={s.enabled} onChange={(e) => patch({ enabled: (e.target as HTMLInputElement).checked })} /> {t("payments.stripe.enabled")}</label>{" "}
@@ -78,8 +78,8 @@ export default function StripeSettings() {
         </p>
       </fieldset>
       <p>
-        <button onClick={save}>{t("payments.stripe.save")}</button>{" "}
-        <button onClick={test}>{t("payments.stripe.test")}</button>
+        <button type="button" class="btn-primary" onClick={save}>{t("payments.stripe.save")}</button>{" "}
+        <button type="button" onClick={test}>{t("payments.stripe.test")}</button>
       </p>
     </div>
   );

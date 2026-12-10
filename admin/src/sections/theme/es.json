@@ -1,5 +1,4 @@
 {
-  "theme.title": "Tema",
   "theme.publish": "Publicar",
   "theme.publish_hint": "Reconstruye la tienda con el catálogo y la configuración del tema actuales.",
   "theme.not_configured": "Publicar necesita DEPLOY_HOOK_URL configurada.",

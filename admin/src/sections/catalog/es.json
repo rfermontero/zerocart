@@ -50,5 +50,11 @@
   "catalog.kind.bundle": "Pack (bundle)",
   "catalog.components": "Componentes",
   "catalog.component.add": "Añadir componente",
-  "catalog.component.qty": "Cantidad"
+  "catalog.component.qty": "Cantidad",
+  "catalog.empty.products": "Todavía no hay productos.",
+  "catalog.empty.categories": "Todavía no hay categorías.",
+  "catalog.variant.col.sku": "SKU",
+  "catalog.variant.col.options": "Opciones",
+  "catalog.variant.col.price": "Precio",
+  "catalog.variant.col.stock": "Stock"
 }

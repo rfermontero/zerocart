@@ -25,7 +25,7 @@ function InvoiceForm() {
   };
 
   return (
-    <section>
+    <section class="card">
       <h2>{t("settings.invoices.title")}</h2>
       {message && <p role="status">{message}</p>}
       <form onSubmit={save}>
@@ -35,7 +35,7 @@ function InvoiceForm() {
             <input value={form[key]} onInput={(e) => setForm({ ...form, [key]: e.currentTarget.value })} />
           </label>
         ))}{" "}
-        <button type="submit">{t("settings.invoices.save")}</button>
+        <button type="submit" class="btn-primary">{t("settings.invoices.save")}</button>
       </form>
     </section>
   );
@@ -79,7 +79,7 @@ export default function Section() {
   return (
     <>
       <StoreSettings />
-      <section>
+      <section class="card">
       <h2>{t("settings.admins.title")}</h2>
       {error && <p role="alert">{error}</p>}
       <ul>
@@ -87,14 +87,14 @@ export default function Section() {
           <li key={a.email}>
             {a.email}{" "}
             {a.email !== me && (
-              <button type="button" onClick={() => change(api(`/api/auth/admins/${encodeURIComponent(a.email)}`, { method: "DELETE" }))}>
+              <button type="button" class="btn-danger btn-sm" onClick={() => change(api(`/api/auth/admins/${encodeURIComponent(a.email)}`, { method: "DELETE" }))}>
                 {t("settings.admins.remove")}
               </button>
             )}
           </li>
         ))}
       </ul>
-      <form onSubmit={add}>
+      <form class="row" onSubmit={add}>
         <input
           type="email"
           required
@@ -102,7 +102,7 @@ export default function Section() {
           value={email}
           onInput={(e) => setEmail(e.currentTarget.value)}
         />{" "}
-        <button type="submit">{t("settings.admins.add")}</button>
+        <button type="submit" class="btn-primary">{t("settings.admins.add")}</button>
       </form>
       </section>
       <InvoiceForm />

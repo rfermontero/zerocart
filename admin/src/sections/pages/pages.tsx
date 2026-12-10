@@ -60,21 +60,23 @@ export default function Pages() {
 
   return (
     <section>
-      <h2>{t("pages.title")}</h2>
       {message && <p role="status">{message}</p>}
       <p>
-        <button type="button" onClick={() => setCurrent(blank)}>{t("pages.new")}</button>{" "}
+        <button type="button" class="btn-primary" onClick={() => setCurrent(blank)}>{t("pages.new")}</button>{" "}
         <button type="button" onClick={seedLegal}>{t("pages.legal.seed")}</button>
       </p>
-      <ul>
-        {list.map((p) => (
-          <li key={p.id}>
-            {p.title} <small>/{p.slug} · {t(`pages.status.${p.status}`)}</small>{" "}
-            <button type="button" onClick={() => setCurrent(p)}>{t("pages.edit")}</button>{" "}
-            <button type="button" onClick={() => remove(p.id)}>{t("pages.delete")}</button>
-          </li>
-        ))}
-      </ul>
+      {list.length === 0 && <p class="empty">{t("pages.empty")}</p>}
+      {list.length > 0 && (
+        <ul>
+          {list.map((p) => (
+            <li key={p.id}>
+              {p.title} <small>/{p.slug} · {t(`pages.status.${p.status}`)}</small>{" "}
+              <button type="button" class="btn-sm" onClick={() => setCurrent(p)}>{t("pages.edit")}</button>{" "}
+              <button type="button" class="btn-danger btn-sm" onClick={() => remove(p.id)}>{t("pages.delete")}</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {current && (
         <form onSubmit={save}>
           {field("slug", t("pages.slug"))}{" "}
@@ -95,7 +97,7 @@ export default function Pages() {
             {field("seo_description", t("pages.seoDescription"))}
           </p>
           <p>
-            <button type="submit">{t("pages.save")}</button>{" "}
+            <button type="submit" class="btn-primary">{t("pages.save")}</button>{" "}
             <button type="button" onClick={() => setCurrent(null)}>{t("pages.cancel")}</button>
           </p>
         </form>

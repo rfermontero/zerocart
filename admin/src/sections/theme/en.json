@@ -1,5 +1,4 @@
 {
-  "theme.title": "Theme",
   "theme.publish": "Publish",
   "theme.publish_hint": "Rebuilds the storefront with the current catalog and theme settings.",
   "theme.not_configured": "Publishing needs DEPLOY_HOOK_URL to be set.",

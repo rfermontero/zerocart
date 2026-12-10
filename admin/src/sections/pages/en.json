@@ -1,5 +1,4 @@
 {
-  "pages.title": "Pages",
   "pages.new": "New page",
   "pages.edit": "Edit",
   "pages.delete": "Delete",
@@ -19,13 +18,11 @@
   "pages.body": "Body (Markdown)",
   "pages.seoTitle": "SEO title",
   "pages.seoDescription": "SEO description",
-  "pages.redirects.title": "Redirects",
   "pages.redirects.from": "From",
   "pages.redirects.to": "To",
   "pages.redirects.add": "Add redirect",
   "pages.redirects.auto": "automatic",
   "pages.redirects.manual": "manual",
-  "pages.menus.title": "Menus",
   "pages.menus.header": "Header",
   "pages.menus.footer": "Footer",
   "pages.menus.label": "Label",
@@ -37,5 +34,9 @@
   "pages.menus.type.category": "Category",
   "pages.menus.type.product": "Product",
   "pages.legal.seed": "Create legal page drafts",
-  "pages.legal.created": "{count} legal page drafts created. Review them before publishing."
+  "pages.legal.created": "{count} legal page drafts created. Review them before publishing.",
+  "pages.empty": "No pages yet.",
+  "pages.redirects.empty": "No redirects yet.",
+  "pages.menus.up": "Move up",
+  "pages.menus.down": "Move down"
 }

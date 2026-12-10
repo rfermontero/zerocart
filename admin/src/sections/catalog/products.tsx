@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../../i18n";
 import { type Category, type ComponentOption, call, errorText, type FieldDef, type Image, type Product } from "./api";
+import { Loading } from "../../shell";
 import { ProductImages } from "./images";
 
 type ListRow = { id: number; name: string; status: string; price_cents: number | null };
@@ -97,7 +98,7 @@ const toPayload = (d: Draft) => ({
 });
 
 export default function ProductsView() {
-  const [rows, setRows] = useState<ListRow[]>([]);
+  const [rows, setRows] = useState<ListRow[] | null>(null);
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [error, setError] = useState("");
 
@@ -112,30 +113,40 @@ export default function ProductsView() {
 
   return (
     <section>
-      <button type="button" onClick={() => setEditing("new")}>{t("catalog.product.new")}</button>
+      <div class="toolbar">
+        <button type="button" class="btn-primary" onClick={() => setEditing("new")}>{t("catalog.product.new")}</button>
+      </div>
       {error && <p role="alert">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>{t("catalog.product.name")}</th>
-            <th>{t("catalog.product.status")}</th>
-            <th>{t("catalog.product.price")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              <td>{r.name}</td>
-              <td>{t(`catalog.status.${r.status}`)}</td>
-              <td>{r.price_cents == null ? "" : (r.price_cents / 100).toFixed(2)}</td>
-              <td>
-                <button type="button" onClick={() => setEditing(r.id)}>{t("catalog.edit")}</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {!rows && !error && <Loading />}
+      {rows && rows.length === 0 && <p class="empty">{t("catalog.empty.products")}</p>}
+      {rows && rows.length > 0 && (
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("catalog.product.name")}</th>
+                <th>{t("catalog.product.status")}</th>
+                <th class="num">{t("catalog.product.price")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.name}</td>
+                  <td>
+                    <span class={`badge ${r.status === "active" ? "tone-success" : ""}`}>{t(`catalog.status.${r.status}`)}</span>
+                  </td>
+                  <td class="num">{r.price_cents == null ? "" : (r.price_cents / 100).toFixed(2)}</td>
+                  <td class="num">
+                    <button type="button" class="btn-ghost btn-sm" onClick={() => setEditing(r.id)}>{t("catalog.edit")}</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -181,7 +192,7 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
     );
   }
 
-  if (!draft) return <p>{error}</p>;
+  if (!draft) return error ? <p role="alert">{error}</p> : <Loading />;
 
   const update = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const updateVariant = (i: number, patch: Partial<VariantDraft>) =>
@@ -267,13 +278,20 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
 
       <fieldset>
         <legend>{t("catalog.variants")}</legend>
+        <div class="variant-row variant-head" aria-hidden="true">
+          <span>{t("catalog.variant.col.sku")}</span>
+          <span>{t("catalog.variant.col.options")}</span>
+          <span>{t("catalog.variant.col.price")}</span>
+          <span>{t("catalog.variant.col.stock")}</span>
+          <span />
+        </div>
         {draft.variants.map((v, i) => (
-          <div key={v.id ?? `new-${i}`}>
-            <input placeholder={t("catalog.variant.sku")} value={v.sku} onInput={(e) => updateVariant(i, { sku: e.currentTarget.value })} />
-            <input placeholder={t("catalog.variant.options")} value={v.options} onInput={(e) => updateVariant(i, { options: e.currentTarget.value })} />
-            <input type="number" min="0" step="0.01" placeholder={t("catalog.variant.price")} value={v.price} onInput={(e) => updateVariant(i, { price: e.currentTarget.value })} />
-            <input type="number" min="0" placeholder={t("catalog.variant.stock")} value={v.stock} onInput={(e) => updateVariant(i, { stock: e.currentTarget.value })} />
-            <button type="button" onClick={() => update({ variants: draft.variants.filter((_, j) => j !== i) })}>{t("catalog.delete")}</button>
+          <div class="variant-row" key={v.id ?? `new-${i}`}>
+            <input aria-label={t("catalog.variant.col.sku")} placeholder={t("catalog.variant.sku")} value={v.sku} onInput={(e) => updateVariant(i, { sku: e.currentTarget.value })} />
+            <input aria-label={t("catalog.variant.col.options")} placeholder={t("catalog.variant.options")} value={v.options} onInput={(e) => updateVariant(i, { options: e.currentTarget.value })} />
+            <input type="number" min="0" step="0.01" aria-label={t("catalog.variant.col.price")} placeholder={t("catalog.variant.price")} value={v.price} onInput={(e) => updateVariant(i, { price: e.currentTarget.value })} />
+            <input type="number" min="0" aria-label={t("catalog.variant.col.stock")} placeholder={t("catalog.variant.stock")} value={v.stock} onInput={(e) => updateVariant(i, { stock: e.currentTarget.value })} />
+            <button type="button" class="btn-danger" onClick={() => update({ variants: draft.variants.filter((_, j) => j !== i) })}>{t("catalog.delete")}</button>
           </div>
         ))}
         <button type="button" onClick={() => update({ variants: [...draft.variants, { sku: "", options: "", price: "0", stock: "" }] })}>
@@ -293,7 +311,7 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
                 ))}
               </select>
               <input type="number" min="1" max="99" aria-label={t("catalog.component.qty")} value={c.quantity} onInput={(e) => update({ components: draft.components.map((x, j) => (j === i ? { ...x, quantity: e.currentTarget.value } : x)) })} />
-              <button type="button" onClick={() => update({ components: draft.components.filter((_, j) => j !== i) })}>{t("catalog.delete")}</button>
+              <button type="button" class="btn-danger" onClick={() => update({ components: draft.components.filter((_, j) => j !== i) })}>{t("catalog.delete")}</button>
             </div>
           ))}
           <button type="button" onClick={() => update({ components: [...draft.components, { variant_id: "", quantity: "1" }] })}>{t("catalog.component.add")}</button>
@@ -332,9 +350,11 @@ function ProductForm({ id, onOpen, onBack }: { id: number | "new"; onOpen: (id: 
 
       {error && <p role="alert">{error}</p>}
       {saved && <p role="status">{t("catalog.saved")}</p>}
-      <button type="submit">{t("catalog.save")}</button>
-      <button type="button" onClick={onBack}>{t("catalog.back")}</button>
-      {product && product.status !== "archived" && <button type="button" onClick={archive}>{t("catalog.archive")}</button>}
+      <div class="actions">
+        <button type="submit" class="btn-primary">{t("catalog.save")}</button>
+        <button type="button" onClick={onBack}>{t("catalog.back")}</button>
+        {product && product.status !== "archived" && <button type="button" class="btn-danger" onClick={archive}>{t("catalog.archive")}</button>}
+      </div>
 
       {product && (
         <ProductImages productId={product.id} images={product.images} variants={product.variants} onChange={() => loadProduct(product.id)} />

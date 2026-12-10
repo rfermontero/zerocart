@@ -1,5 +1,4 @@
 {
-  "rules.title": "Order rules",
   "rules.new": "New rule",
   "rules.edit": "Edit",
   "rules.save": "Save",
@@ -27,5 +26,6 @@
   "rules.col.order": "Order",
   "rules.col.status": "Status",
   "rules.col.attempts": "Attempts",
-  "rules.col.error": "Last error"
+  "rules.col.error": "Last error",
+  "rules.disabled": "Disabled"
 }
