@@ -5,6 +5,7 @@ import { money, renderTemplate, type OrderEvent, type RuleAction } from "./confi
 export type OrderView = {
   id: number;
   number: string;
+  public_token: string | null;
   status: string;
   payment_method: string;
   email: string | null;
@@ -28,7 +29,7 @@ type Rule = { event: OrderEvent; action: RuleAction; config: Record<string, unkn
 export async function loadOrder(db: D1Database, id: number): Promise<OrderView | null> {
   const row = await db
     .prepare(
-      "SELECT id, number, status, payment_method, email, customer_name, phone, shipping, tracking, after_hours, subtotal_cents, shipping_cents, total_cents, currency FROM orders WHERE id = ?",
+      "SELECT id, number, public_token, status, payment_method, email, customer_name, phone, shipping, tracking, after_hours, subtotal_cents, shipping_cents, total_cents, currency FROM orders WHERE id = ?",
     )
     .bind(id)
     .first<Omit<OrderView, "items" | "after_hours" | "shipping"> & { after_hours: number; shipping: string | null }>();

@@ -82,6 +82,7 @@ app.delete("/:id", async (c) => {
 const sampleOrder = (email: string): OrderView => ({
   id: 0,
   number: "TEST-0001",
+  public_token: null,
   status: "paid",
   payment_method: "test",
   email,

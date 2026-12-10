@@ -22,14 +22,14 @@ export class RuleInputError extends Error {}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function text(value: unknown, max: number, name: string): string {
+export function text(value: unknown, max: number, name: string): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) {
     throw new RuleInputError(`${name} must be 1-${max} characters`);
   }
   return value;
 }
 
-function line(value: unknown, max: number, name: string): string {
+export function line(value: unknown, max: number, name: string): string {
   const s = text(value, max, name);
   if (/[\r\n]/.test(s)) throw new RuleInputError(`${name} must be a single line`);
   return s;
