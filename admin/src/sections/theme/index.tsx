@@ -107,9 +107,8 @@ export default function Section() {
 
   return (
     <div>
-      <h2>{t("theme.title")}</h2>
-      <section>
-        <button type="button" onClick={publish} disabled={!status?.configured}>
+      <section class="card">
+        <button type="button" class="btn-primary" onClick={publish} disabled={!status?.configured}>
           {t("theme.publish")}
         </button>
         <p>{status?.configured ? t("theme.publish_hint") : t("theme.not_configured")}</p>
@@ -120,7 +119,7 @@ export default function Section() {
         </p>
       </section>
 
-      <section>
+      <section class="card">
         <h3>{t("theme.settings")}</h3>
         {schema.settings.map((field) => (
           <p key={field.key}>
@@ -129,11 +128,12 @@ export default function Section() {
         ))}
       </section>
 
-      <section>
+      <section class="card">
         <h3>{t("theme.home")}</h3>
         {sections.map((section, index) => (
           <fieldset key={index}>
             <legend>{sectionSchema(section.type)?.label ?? section.type}</legend>
+            <div>
             <select value={section.type} onChange={(e) => updateSection(index, { type: e.currentTarget.value, settings: {} })}>
               {schema.sections.map((s) => (
                 <option key={s.type} value={s.type}>
@@ -147,9 +147,10 @@ export default function Section() {
             <button type="button" onClick={() => moveSection(index, 1)} disabled={index === sections.length - 1}>
               {t("theme.down")}
             </button>
-            <button type="button" onClick={() => setSections(sections.filter((_, i) => i !== index))}>
+            <button type="button" class="btn-danger" onClick={() => setSections(sections.filter((_, i) => i !== index))}>
               {t("theme.remove")}
             </button>
+            </div>
             {sectionSchema(section.type)?.settings.map((field) => (
               <p key={field.key}>
                 <FieldInput
@@ -168,7 +169,7 @@ export default function Section() {
         )}
       </section>
 
-      <button type="button" onClick={save}>
+      <button type="button" class="btn-primary" onClick={save}>
         {t("theme.save")}
       </button>
       <p role="status">{message}</p>
