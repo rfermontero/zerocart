@@ -93,7 +93,7 @@ function ageGate() {
 function init() {
   paint();
   loadStock();
-  if (isOrderSuccess(location.pathname, location.search)) cart.clear();
+  if (isOrderSuccess(location.pathname, location.search, document.documentElement.dataset.zcSuccess)) cart.clear();
   ageGate();
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
