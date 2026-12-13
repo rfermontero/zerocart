@@ -27,6 +27,8 @@
   "payments.stripe.promotions": "Permitir códigos promocionales",
   "payments.stripe.countries": "Países de envío (códigos ISO, separados por comas)",
   "payments.stripe.descriptor": "Descriptor del extracto (máx. 22 caracteres)",
+  "payments.stripe.paymentMethods": "Métodos de pago",
+  "payments.stripe.card": "Tarjeta",
   "payments.stripe.save": "Guardar Stripe",
   "payments.stripe.test": "Probar conexión",
   "payments.stripe.connected": "Conexión correcta.",

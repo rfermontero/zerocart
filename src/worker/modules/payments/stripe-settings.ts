@@ -14,11 +14,15 @@ export type StripeSettings = {
   collect_phone: boolean;
   allow_promotion_codes: boolean;
   statement_descriptor: string | null;
+  payment_methods: string[];
   age_consent_text?: string | null; // {min_age} is replaced; the Spanish default applies when unset
   secret_key?: string; // encrypted, v1:…
   secret_key_hint?: string; // sk_live_…4f2a, the only form the admin ever shows
   webhook_endpoint_id?: string;
 };
+
+// Conservative Checkout payment_method_types; Apple/Google Pay render through `card`, so they are not listed.
+export const STRIPE_PAYMENT_METHODS: readonly string[] = ["card", "bizum", "bancontact", "ideal", "sepa_debit", "klarna", "link"];
 
 export const DEFAULT_STRIPE: StripeSettings = {
   mode: "test",
@@ -27,9 +31,11 @@ export const DEFAULT_STRIPE: StripeSettings = {
   collect_phone: false,
   allow_promotion_codes: false,
   statement_descriptor: null,
+  payment_methods: ["card"],
 };
 
-export const loadStripe = (db: D1Database) => getSetting<StripeSettings>(db, "payments.stripe", DEFAULT_STRIPE);
+// Existing stores predate payment_methods, so stored settings are merged over the defaults.
+export const loadStripe = async (db: D1Database) => ({ ...DEFAULT_STRIPE, ...(await getSetting<StripeSettings>(db, "payments.stripe", DEFAULT_STRIPE)) });
 
 export const stripeReady = (s: StripeSettings) => s.enabled && !!s.secret_key && !!s.webhook_endpoint_id;
 
@@ -40,6 +46,7 @@ export const publicView = (s: StripeSettings) => ({
   collect_phone: s.collect_phone,
   allow_promotion_codes: s.allow_promotion_codes,
   statement_descriptor: s.statement_descriptor,
+  payment_methods: s.payment_methods,
   age_consent_text: s.age_consent_text ?? null,
   secret_key: s.secret_key_hint ?? null,
 });
@@ -63,6 +70,11 @@ export function parseStripeInput(input: unknown) {
   if (descriptor !== null && !/^(?=.*[A-Za-z])[^<>\\'"*]+$/.test(descriptor)) fail("statement_descriptor needs a letter and cannot contain < > \\ ' \" *");
   const secretKey = o.secret_key == null || o.secret_key === "" ? undefined : text(o.secret_key, 1, 200, "secret_key");
   if (secretKey !== undefined && !new RegExp(`^(sk|rk)_${mode}_`).test(secretKey)) fail(`secret_key must be an sk_${mode}_ or rk_${mode}_ key`);
+  const paymentMethods = array(o.payment_methods, 8, "payment_methods").map((m) => {
+    if (typeof m !== "string" || !STRIPE_PAYMENT_METHODS.includes(m)) fail(`payment_methods must be one of ${STRIPE_PAYMENT_METHODS.join(", ")}`);
+    return m;
+  });
+  if (paymentMethods.length === 0) fail("payment_methods must not be empty");
   return {
     mode,
     enabled: bool(o.enabled, "enabled"),
@@ -70,6 +82,7 @@ export function parseStripeInput(input: unknown) {
     collect_phone: bool(o.collect_phone, "collect_phone"),
     allow_promotion_codes: bool(o.allow_promotion_codes, "allow_promotion_codes"),
     statement_descriptor: descriptor,
+    payment_methods: paymentMethods,
     age_consent_text: o.age_consent_text == null || o.age_consent_text === "" ? null : text(o.age_consent_text, 1, 300, "age_consent_text"),
     secret_key: secretKey,
   };
@@ -81,6 +94,10 @@ export async function saveStripe(env: Env, input: ReturnType<typeof parseStripeI
   const current = await loadStripe(env.DB);
   if (input.mode !== current.mode && !input.secret_key && current.secret_key) fail("secret_key is required when switching mode");
   if (input.enabled && !input.secret_key && !current.secret_key) fail("save a secret key before enabling Stripe");
+  if (input.payment_methods.includes("bizum")) {
+    const store = await getSetting<{ currency?: string }>(env.DB, "store", {});
+    if ((store.currency ?? "EUR").toUpperCase() !== "EUR") fail("bizum requires the store currency to be EUR");
+  }
   const { secret_key: key, ...fields } = input;
   let next: StripeSettings = { ...current, ...fields };
   const writes = [];
