@@ -45,7 +45,7 @@ export async function createStripeSession(
   const consent = minAge > 0 && p.termsPage;
   return stripeRequest(key, "POST", "/checkout/sessions", {
     mode: "payment",
-    payment_method_types: p.stripe.payment_methods,
+    allowed_payment_method_types: p.stripe.payment_methods,
     client_reference_id: p.number,
     customer_email: p.email,
     metadata: { order_id: p.orderId },

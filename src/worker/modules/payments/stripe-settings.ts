@@ -21,7 +21,7 @@ export type StripeSettings = {
   webhook_endpoint_id?: string;
 };
 
-// Conservative Checkout payment_method_types; Apple/Google Pay render through `card`, so they are not listed.
+// Conservative Checkout allowed_payment_method_types (Stripe removed payment_method_types for Sessions in 2026-09); Apple/Google Pay render through `card`, so they are not listed.
 export const STRIPE_PAYMENT_METHODS: readonly string[] = ["card", "bizum", "bancontact", "ideal", "sepa_debit", "klarna", "link"];
 
 export const DEFAULT_STRIPE: StripeSettings = {

@@ -96,16 +96,16 @@ describe("POST /api/checkout with Stripe", () => {
 
   it("limits the session to the configured methods, card only by default", async () => {
     await post(order());
-    expect(sessionBody()).toContain("payment_method_types[0]=card");
-    expect(sessionBody()).not.toContain("payment_method_types[1]");
+    expect(sessionBody()).toContain("allowed_payment_method_types[0]=card");
+    expect(sessionBody()).not.toContain("allowed_payment_method_types[1]");
   });
 
   it("passes every configured method to the session", async () => {
     const saved = await env.DB.prepare("SELECT value FROM settings WHERE key = 'payments.stripe'").first<{ value: string }>();
     await setSetting(env.DB, "payments.stripe", { ...JSON.parse(saved!.value), payment_methods: ["card", "bizum"] });
     await post(order());
-    expect(sessionBody()).toContain("payment_method_types[0]=card");
-    expect(sessionBody()).toContain("payment_method_types[1]=bizum");
+    expect(sessionBody()).toContain("allowed_payment_method_types[0]=card");
+    expect(sessionBody()).toContain("allowed_payment_method_types[1]=bizum");
   });
 
   it("requires terms consent only with an age-restricted product and a terms page", async () => {
