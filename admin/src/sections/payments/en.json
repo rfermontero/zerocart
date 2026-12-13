@@ -27,6 +27,8 @@
   "payments.stripe.promotions": "Allow promotion codes",
   "payments.stripe.countries": "Shipping countries (ISO codes, comma separated)",
   "payments.stripe.descriptor": "Statement descriptor (max 22 characters)",
+  "payments.stripe.paymentMethods": "Payment methods",
+  "payments.stripe.card": "Card",
   "payments.stripe.save": "Save Stripe",
   "payments.stripe.test": "Test connection",
   "payments.stripe.connected": "Connection OK.",

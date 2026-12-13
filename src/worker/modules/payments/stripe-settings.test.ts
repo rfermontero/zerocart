@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adminCookie, call, json, ORIGIN } from "../checkout/fixtures";
-import { getSetting } from "../../lib/settings";
+import { getSetting, setSetting } from "../../lib/settings";
 
 const valid = {
   mode: "test",
@@ -10,6 +10,7 @@ const valid = {
   collect_phone: true,
   allow_promotion_codes: false,
   statement_descriptor: "ZEROCART",
+  payment_methods: ["card"],
   secret_key: "sk_test_abcdefghijklmnop4f2a",
 };
 
@@ -63,6 +64,7 @@ describe("GET /api/payments/stripe", () => {
       collect_phone: false,
       allow_promotion_codes: false,
       statement_descriptor: null,
+      payment_methods: ["card"],
       age_consent_text: null,
       secret_key: null,
     });
@@ -82,6 +84,7 @@ describe("PUT /api/payments/stripe", () => {
       collect_phone: true,
       allow_promotion_codes: false,
       statement_descriptor: "ZEROCART",
+      payment_methods: ["card"],
       age_consent_text: null,
       secret_key: "sk_test_…4f2a",
     });
@@ -184,11 +187,29 @@ describe("PUT /api/payments/stripe", () => {
     ["a statement descriptor without a letter", { statement_descriptor: "12345" }],
     ["a non-boolean enabled", { enabled: "yes" }],
     ["an age consent text over 300 characters", { age_consent_text: "A".repeat(301) }],
+    ["an unknown payment method", { payment_methods: ["card", "google_pay"] }],
+    ["no payment methods", { payment_methods: [] }],
+    ["too many payment methods", { payment_methods: Array(9).fill("card") }],
   ])("rejects %s without calling Stripe", async (_, change) => {
     const res = await put({ ...valid, ...change }, await adminCookie());
     expect(res.status).toBe(400);
     expect(calls).toHaveLength(0);
     expect(await stored()).toBeNull();
+  });
+  it("accepts bizum with a EUR currency", async () => {
+    const cookie = await adminCookie();
+    const res = await put({ ...valid, payment_methods: ["card", "bizum"] }, cookie);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ payment_methods: ["card", "bizum"] });
+  });
+
+  it("rejects bizum with a non-EUR store currency without calling Stripe", async () => {
+    const cookie = await adminCookie();
+    await setSetting(env.DB, "store", { currency: "USD" });
+    const res = await put({ ...valid, payment_methods: ["card", "bizum"] }, cookie);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "bizum requires the store currency to be EUR" });
+    expect(calls).toHaveLength(0);
   });
 });
 
